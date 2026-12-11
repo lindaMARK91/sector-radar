@@ -1,0 +1,7 @@
+tw/live.json
+jp/live.json
+us/live.json
+index/us-quotes.json
+jp/history.json
+tw/announcements-*.json
+*.tmp
