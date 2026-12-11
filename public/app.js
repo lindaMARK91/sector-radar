@@ -418,6 +418,7 @@ const Podcast = {
     this.ep = await api(`/api/podcasts/episode/${encodeURIComponent(id)}`);
     this.render();
     const target = (time && document.querySelector(`[data-tc="${CSS.escape(time)}"]`)) || (sec && document.getElementById('sec-' + sec)) || $('podEpisode');
+    const fold = target.closest && target.closest('details'); if (fold) fold.open = true;
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
     if (time && target.dataset?.tc) { target.style.background = '#fff7d6'; setTimeout(() => target.style.background = '', 2500); }
   },
@@ -429,6 +430,8 @@ const Podcast = {
       ${e.description ? `<p class="small">${esc(e.description)}</p>` : ''}
       ${(e.sections || []).map(s => `<div class="sec" id="sec-${esc(s.id)}"><h3>${esc(s.title)} ${s.label ? `<span class="badge ${labelClass(s.label)}">${esc(s.label)}</span>` : ''}</h3>
         ${(s.items || []).map(it => `<div class="it" ${it.time ? `data-tc="${esc(it.time)}"` : ''}>${it.time ? `<span class="tc">${esc(it.time)}</span>` : ''}${it.label ? `<span class="badge ${labelClass(it.label)}">${esc(it.label)}</span> ` : ''}<b>${esc(it.title || '')}</b><div class="small">${esc(it.text || '')}</div>${it.source ? `<div class="tiny muted">來源：${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.source)}</a>` : esc(it.source)}${it.date ? ` · ${esc(it.date)}` : ''}</div>` : ''}${(it.links || []).length ? `<div class="tiny muted">來源：${it.links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('、')}</div>` : ''}${it.limits ? `<div class="tiny muted">查核限制：${esc(it.limits)}</div>` : ''}</div>`).join('')}</div>`).join('')}
+      ${(e.transcript || []).length ? `<details class="sec transcript" id="sec-transcript"><summary><h3 style="display:inline">完整逐字稿 <span class="badge">機器轉錄・未完整人工校對</span></h3> <span class="tiny muted">${e.transcript.length} 段，點開展開</span></summary>
+        ${e.transcript.map(t => { const tc = t.time || t.start || ''; return `<div class="it small" ${tc ? `data-tc="${esc(tc)}"` : ''}>${tc ? `<span class="tc">${esc(tc)}</span>` : ''}${esc(t.text || '')}</div>`; }).join('')}</details>` : ''}
       ${e.coverage ? `<div class="explain">辨識與查核說明：${esc(e.coverage)}</div>` : ''}
       ${e.sourceUrl ? `<p class="tiny"><a href="${esc(e.sourceUrl)}" target="_blank" rel="noopener">收聽原節目</a></p>` : ''}</div>`;
   },
