@@ -1,8 +1,4 @@
-data/*
-!data/podcasts/
-data/podcasts/*
-!data/podcasts/episodes/
-!data/podcasts/images/
+data/
 node_modules
 *.log
 .env
