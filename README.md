@@ -58,13 +58,32 @@ npm test                             # 31 項測試
 
 執行紀錄：`GET /api/status`。備援：`.github/workflows/after-hours.yml` 由 GitHub Actions 觸發盤後兩個工作並讀回狀態。
 
-## 部署（獨立雲端專案）
+## 部署 A：免費版（GitHub Pages ＋ GitHub Actions，推薦自己和朋友看）
+
+不需要任何主機。GitHub Actions 依排程抓資料、產生靜態網站並發布到 GitHub Pages，電腦關機也會跑。
+
+1. 把這份原始碼推到一個新的 GitHub repo（不要用原站的 repo），並設成 **Public**（免費 Pages 需要公開 repo）。
+2. Settings → Pages → Source 選 **GitHub Actions**。
+3. Actions 分頁啟用 workflow「更新網站」，按 **Run workflow** 跑第一次（首次會回補台股歷史，約 15 分鐘）。
+4. 網址為 `https://<帳號>.github.io/<repo>/`。
+5. 選填：repo Secrets 設 `GOOGLE_TRANSLATE_KEY`（英日標題翻譯）、`JIN10_FEED_URL`（金十授權來源）。
+
+運作方式：
+- `.github/workflows/site.yml`：平日盤中每 10～15 分鐘、其餘每 3 小時執行 `scripts/ci-run.js`（只跑到期的工作），再 `scripts/build-static.js` 產生 `dist/` 發布。
+- 長期資料（歷史、融資、快照、執行紀錄）存在 `state` 分支；即時報價等易變檔存在 Actions cache。
+- 族群計算在瀏覽器以 `public/radar-core.js` 進行（與伺服器版同一份程式）；Podcast 搜尋在瀏覽器以預先產生的索引查詢，不呼叫 AI。
+- 管理匯入：把 CSV 放進 `imports/`（`margin-ranking.csv`、`wantgoo-tse-exetf.csv`、`wantgoo-otc-exetf.csv`、`qqq-holdings.csv`）推上去即自動驗證匯入；驗證失敗不取代舊資料，結果寫入執行紀錄。
+- 手動更新：Actions →「更新網站」→ Run workflow，可在 job 欄填工作名稱（例 `margin-ranking`）。
+
+免費版限制：行情約 10～15 分鐘更新一次（GitHub 排程可能再延遲數分鐘）；個股 5／15 分鐘量能與 VWAP 需要即時後端，顯示「—」，分時圖改用 TradingView 官方小工具。
+
+## 部署 B：常駐伺服器（付費，即時度較高）
 
 1. 建一個新的 Git repo 放這份原始碼（不要用原站的 repo）。
-2. 任一支援 Docker 與持久磁碟、可常駐的平台。附 `render.yaml`（Render Starter＋1 GB 磁碟）。
+2. 任一支援 Docker 與持久磁碟、可常駐的平台。附 `deploy/render.yaml`（Render Starter＋1 GB 磁碟）。
    其他平台：用 `Dockerfile`，把持久磁碟掛到 `/data`，設定 `ADMIN_TOKEN`。
 3. 首次啟動後，排程會自動建立名單並回補歷史（台股約 10 分鐘，日股約 2 分鐘）。
-4. 在 repo Secrets 設 `RADAR_URL`、`RADAR_ADMIN_TOKEN`，啟用 GitHub Actions 備援排程。
+4. 備援排程：把 `deploy/render-after-hours.yml` 移到 `.github/workflows/`，並在 repo Secrets 設 `RADAR_URL`、`RADAR_ADMIN_TOKEN`。
 
 > 若改用會縮到零的平台（如 Cloud Run），程序內排程不會在無流量時執行，必須改由 Cloud Scheduler 呼叫 `/api/admin/run/:job`，並把 `DATA_DIR` 換成持久儲存。
 
