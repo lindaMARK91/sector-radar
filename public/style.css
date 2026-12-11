@@ -50,7 +50,7 @@ main{max-width:1440px;margin:0 auto;padding:14px 16px 40px}
 .idx .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
 .idx .kv div{background:var(--soft);border-radius:8px;padding:6px 8px;font-size:.8rem}
 .idx .kv b{display:block;font-size:1rem}
-.lists{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:10px}
 table{width:100%;border-collapse:collapse;font-size:.85rem}
 th,td{padding:5px 6px;border-bottom:1px solid #edf0f3;text-align:right;white-space:nowrap}
 th{font-weight:600;color:var(--muted);font-size:.76rem;position:sticky;top:0;background:#fff}

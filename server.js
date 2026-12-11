@@ -41,7 +41,7 @@ function toCsv(rows, cols) {
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
   let base = PUBLIC;
-  if (rel.startsWith('/podcast-images/')) { base = path.join(config.dataDir, 'podcasts', 'images'); rel = rel.slice('/podcast-images'.length); }
+  if (rel.startsWith('/podcast-images/')) { base = path.join(config.podcastDir || path.join(config.dataDir, 'podcasts'), 'images'); rel = rel.slice('/podcast-images'.length); }
   if (rel === '/' || !path.extname(rel)) rel = '/index.html';
   const f = path.normalize(path.join(base, rel));
   if (!f.startsWith(base)) return send(res, 403, { error: 'forbidden' });

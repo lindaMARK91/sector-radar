@@ -13,7 +13,104 @@ const MARKETS = {
 const state = { market: 'TW', view: 'monitor', period: 'day', mode: 'live', exchange: 'all', sector: 'all', limit: 80, display: 'board', rank: 'change', sort: null, data: null, impact: null, expanded: new Set(), explain: false };
 const tFmt = (iso, zone, withDate = true) => { if (!iso) return DASH; const d = new Date(iso); return d.toLocaleString('zh-TW', { timeZone: zone || MARKETS[state.market].zone, hour12: false, ...(withDate ? { month: '2-digit', day: '2-digit' } : {}), hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
 const ago = iso => { if (!iso) return DASH; const s = (Date.now() - Date.parse(iso)) / 1000; return s < 90 ? `${Math.round(s)} 秒前` : s < 5400 ? `${Math.round(s / 60)} 分鐘前` : s < 172800 ? `${Math.round(s / 3600)} 小時前` : `${Math.round(s / 86400)} 天前`; };
-async function api(path) { const r = await fetch(path); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`); return r.json(); }
+const STATIC = !!window.RADAR_STATIC; // 免費靜態網站模式：資料由排程預先產生，計算在瀏覽器執行
+async function api(path) {
+  if (STATIC) return StaticApi.route(path);
+  const r = await fetch(path); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`); return r.json();
+}
+const csvUrl = (name, id) => STATIC ? `api/margin-${name}${id ? '-' + id : ''}.csv` : `/api/margin/${name}.csv${id ? '?id=' + id : ''}`;
+const imgUrl = src => { const n = src.replace(/^\/?(podcast-images\/)?/, ''); return (STATIC ? 'podcast-images/' : '/podcast-images/') + n; };
+
+/* ---------- 靜態模式資料轉接 ---------- */
+const StaticApi = {
+  cache: {},
+  get(f, maxAge = 60000) {
+    const c = this.cache[f];
+    if (!c || Date.now() - c.t > maxAge) this.cache[f] = { t: Date.now(), p: fetch('api/' + f, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(`資料檔 ${f} 不存在（HTTP ${r.status}）`); return r.json(); }) };
+    return this.cache[f].p;
+  },
+  expand(d) { return { code: d.c, name: d.n, market: d.m, sector: d.s, lastClose: d.lc, returns: { 1: d.r1, 5: d.r5, 20: d.r20, 60: d.r60 }, avgVolume20: d.av, lastVolume: d.lv, avgVolume20Prev: d.avp, high20: d.h20, high60: d.h60, sma5: d.m5, sma20: d.m20, sma60: d.m60 }; },
+  async market(m, { period = 'day', exchange = 'all', mode = 'live' } = {}) {
+    const d = await this.get(`market-${m}.json`);
+    const open = Radar.isOpen(m);
+    const base = { market: m, ready: true, period, scope: d.scope, sourceTime: d.sourceTime, delayMinutes: d.delayMinutes, lastSuccess: d.lastSuccess, lastError: d.lastError, lastErrorAt: d.lastErrorAt, refreshSeconds: 600, marketOpen: open, missingCodes: d.missingCodes || [], staticSite: true };
+    if (m === 'US') {
+      const map = new Map(d.stocks.map(s => [s.code, s]));
+      const frac = open ? Radar.sessionFraction('US') : 1;
+      const rows = d.watchlist.map(w => {
+        const s = map.get(w.code);
+        const dayChange = s?.returns?.day ?? null;
+        const volumeRatio = s?.volume != null && s?.avgVolume20 ? s.volume / frac / s.avgVolume20 : null;
+        return { code: w.code, name: w.name, sector: w.sector, market: 'us', price: s?.price ?? null, previousClose: s?.previousClose ?? null, change: s ? s.returns[period] ?? null : null, dayChange, volume: s?.volume ?? null, volumeRatio, candidate: dayChange != null && volumeRatio != null && dayChange >= 3 && volumeRatio >= 1.5 };
+      });
+      return { ...base, total: d.watchlist.length, periodBasis: period === 'day' ? '當日漲跌：最新價對前一日收盤' : `${period} 分鐘滾動報酬：最後一根 1 分 K 收盤對 ${period} 分鐘前 1 分 K 收盤`, ...Radar.summarize(rows) };
+    }
+    const daily = d.daily.map(x => this.expand(x));
+    const quotes = d.quotes.map(([code, price, previousClose, volume]) => ({ code, price, previousClose, volume }));
+    const useLive = mode !== 'after' && quotes.length > 0;
+    let rows = Radar.buildRows(daily, useLive ? quotes : [], { period, fraction: open ? Radar.sessionFraction(m) : 1, live: useLive });
+    if (exchange !== 'all') rows = rows.filter(r => r.market === exchange);
+    return { ...base, mode: useLive ? 'live' : 'after', counts: d.counts, universeDate: d.universeDate, historyDate: d.historyDate, historyDays: d.historyDays, priceBasis: useLive ? '盤中延遲報價' : '最近官方收盤', ...Radar.summarize(rows) };
+  },
+  async insight(m, code) {
+    const v = await this.market(m, { period: 'day' });
+    const d = await this.get(`market-${m}.json`);
+    const all = v.sectors.flatMap(s => s.members);
+    const row = all.find(r => r.code === code);
+    if (!row) throw new Error('找不到此代號');
+    const x = m === 'US' ? d.stocks.find(s => s.code === code) || {} : this.expand(d.daily.find(s => s.c === code));
+    const price = row.price;
+    const p = (a, b) => (a != null && b ? (a / b - 1) * 100 : null);
+    const sorted = (v.sectors.find(s => s.name === row.sector)?.members || []).filter(r => r.change != null);
+    const news = (await this.get('news.json')).items.filter(i => [row.name, code].some(k => k && String(k).length >= 2 && (i.title + (i.originalTitle || '')).includes(k))).slice(0, 8);
+    let announcements = { items: [], note: '此市場未接公告來源' };
+    if (m === 'TW') { const a = await this.get('announcements-TW.json').catch(() => ({})); announcements = { items: (a[code] || []).slice(0, 10), source: '證交所／櫃買中心重大訊息' }; }
+    const sym = m === 'TW' ? `${code}.${row.market === 'otc' ? 'TWO' : 'TW'}` : m === 'JP' ? `${code}.T` : code;
+    return {
+      market: m, code, name: row.name, symbol: sym, staticSite: true,
+      quote: { price, previousClose: row.previousClose, dayChange: row.dayChange, marketTime: v.sourceTime },
+      technical: { sma5: x.sma5 ?? x.m5, sma20: x.sma20 ?? x.m20, sma60: x.sma60 ?? x.m60, high20: x.high20 ?? x.h20, high60: x.high60 ?? x.h60, distance20: p(price, x.high20 ?? x.h20), distance60: p(price, x.high60 ?? x.h60), breakout20: (x.high20 ?? x.h20) != null && price > (x.high20 ?? x.h20), breakout60: (x.high60 ?? x.h60) != null && price > (x.high60 ?? x.h60), return5: x.returns?.[5] ?? x.r5, return20: x.returns?.[20] ?? x.r20, return60: x.returns?.[60] ?? x.r60 },
+      volumeRatio: row.volumeRatio,
+      sectorRank: { rank: sorted.sort((a, b) => b.change - a.change).findIndex(r => r.code === code) + 1 || null, of: sorted.length, sector: row.sector },
+      relative: { dayChange: row.dayChange, marketAverage: v.marketAverage, vsMarket: row.dayChange != null && v.marketAverage != null ? row.dayChange - v.marketAverage : null },
+      news, newsMatch: '公司名稱／代號比對跑馬燈新聞；相關消息不代表漲跌原因', announcements, sources: { intraday: { source: '排程快照' } }, fetchedAt: v.lastSuccess,
+    };
+  },
+  async search(q, show, scope) {
+    const idx = await this.get('podcast-search.json', 3600000);
+    const eps = (await this.get('podcasts.json', 3600000)).episodes;
+    const meta = new Map(eps.map(e => [e.id, e]));
+    const fold = s => String(s || '').normalize('NFKC').toLowerCase();
+    const groups = fold(q).split(/\s+/).filter(Boolean).map(t => { const g = idx.aliases.find(g => g.some(a => fold(a) === t || (t.length >= 2 && fold(a).includes(t) && fold(a).length <= t.length + 2))); return g ? [...new Set([t, ...g.map(fold)])] : [t]; });
+    const results = [];
+    for (const s of idx.segments) {
+      const e = meta.get(s.id); if (!e) continue;
+      if (show !== 'all' && e.showId !== show) continue;
+      if (scope === 'transcript' && s.k !== '逐字稿') continue;
+      if (scope === 'notes' && s.k === '逐字稿') continue;
+      const f = fold(s.x); let hit = null, ok = true;
+      for (const g of groups) { const t = g.find(x => f.includes(x)); if (!t) { ok = false; break; } hit = hit || t; }
+      if (!ok || !groups.length) continue;
+      const i = f.indexOf(hit), a = Math.max(0, i - 30), b = Math.min(s.x.length, i + hit.length + 50);
+      results.push({ episodeId: e.id, showId: e.showId, showName: e.showName, episodeLabel: e.episodeLabel, title: e.title, date: e.date, kind: s.k, sectionId: s.sec, time: s.t, snippet: { before: (a ? '…' : '') + s.x.slice(a, i), hit: s.x.slice(i, i + hit.length), after: s.x.slice(i + hit.length, b) + (b < s.x.length ? '…' : '') } });
+    }
+    return { query: q, expanded: groups, total: results.length, results: results.slice(0, 50) };
+  },
+  async route(path) {
+    const u = new URL(path, 'http://x'); const q = Object.fromEntries(u.searchParams); const p = u.pathname;
+    if (p === '/api/market') return this.market(q.m || 'TW', q);
+    if (p === '/api/index-impact') return this.get(`index-impact-${q.m || 'TW'}.json`);
+    if (p === '/api/news') return this.get('news.json');
+    if (p === '/api/stock-insight') return this.insight(q.market || 'TW', q.code);
+    if (p === '/api/podcasts') return this.get('podcasts.json', 3600000);
+    if (p === '/api/podcasts/search') return this.search(q.q || '', q.show || 'all', q.scope || 'all');
+    if (p.startsWith('/api/podcasts/episode/')) return this.get(`episodes/${p.split('/').pop()}.json`, 3600000);
+    if (p === '/api/margin/totals') return this.get('margin-totals.json');
+    if (p === '/api/margin/series') return this.get('margin-series.json');
+    if (p === '/api/margin/ranking') return this.get('margin-ranking.json');
+    throw new Error('靜態網站不支援此功能');
+  },
+};
 
 /* ---------- 時鐘 ---------- */
 function tickClock() {
@@ -78,7 +175,7 @@ async function loadMarket(showLoading) {
     state.data = d; state.impact = imp;
     renderMonitor();
   } catch (e) { $('viewMonitor').innerHTML = `<div class="card">資料載入失敗：${esc(e.message)}</div>`; }
-  refreshTimer = setTimeout(() => loadMarket(false), MARKETS[m].refresh);
+  refreshTimer = setTimeout(() => loadMarket(false), STATIC ? 300000 : MARKETS[m].refresh);
 }
 
 function renderImpact() {
@@ -197,7 +294,7 @@ function renderMonitor() {
       <span>來源行情時間 <b>${tFmt(d.sourceTime)}</b></span>
       <span>資料延遲 <b>${d.delayMinutes != null ? `約 ${d.delayMinutes} 分鐘` : DASH}</b></span>
       <span>最後成功更新 <b>${d.lastSuccess ? ago(d.lastSuccess) : DASH}</b></span>
-      <span>刷新頻率 <b>每 ${d.refreshSeconds} 秒</b></span>
+      <span>刷新頻率 <b>${d.staticSite ? '排程約每 10–15 分鐘' : `每 ${d.refreshSeconds} 秒`}</b></span>
       <span>${d.marketOpen ? '<span class="badge ok">交易中</span>' : '<span class="badge">已收盤 · 保留最後資料</span>'}</span>
       ${d.lastError ? `<span class="badge warn" title="${esc(d.lastError)}">上次更新失敗 ${ago(d.lastErrorAt)}</span>` : ''}
     </div></div>
@@ -252,8 +349,9 @@ async function openStock(market, code) {
       <h2>${esc(s.name)} <span class="muted small">${esc(code)} · ${esc(s.symbol)}</span></h2>
       <div class="quote num" style="font-size:1.5rem;font-weight:700">${fmt(q.price)} <span class="${cls(q.dayChange)}" style="font-size:1rem">${sgn(q.dayChange)}</span></div>
       <div class="tiny muted">來源行情時間 ${tFmt(q.marketTime, MARKETS[market].zone)} · ${esc(s.sources?.intraday?.source || '')} ${esc(s.sources?.intraday?.granularity || '')} · 查詢 ${ago(s.fetchedAt)}</div>
-      <section><h4>分時圖</h4>${sparkline(s.chart, q.previousClose, s.vwap)}<div class="tiny muted">VWAP ${fmt(s.vwap)} · ${esc(s.vwapBasis || '')}</div></section>
-      <section><h4>量能</h4><div class="grid2"><div>近 5 分鐘<b>${vol(v.five)}</b></div><div>近 15 分鐘<b>${vol(v.fifteen)}</b></div></div></section>
+      ${s.staticSite ? `<section><h4>分時圖</h4><div id="tvMini" style="height:220px"></div><div class="tiny muted">TradingView 官方小工具；VWAP 與 5／15 分鐘量能需要即時後端，免費版顯示「—」</div></section>
+      <section><h4>量能</h4><div class="grid2"><div>預估量比（全日）<b>${s.volumeRatio != null ? fmt(s.volumeRatio, 2) + ' 倍' : DASH}</b></div><div>近 5／15 分鐘<b>${DASH}</b></div></div></section>` : `<section><h4>分時圖</h4>${sparkline(s.chart, q.previousClose, s.vwap)}<div class="tiny muted">VWAP ${fmt(s.vwap)} · ${esc(s.vwapBasis || '')}</div></section>
+      <section><h4>量能</h4><div class="grid2"><div>近 5 分鐘<b>${vol(v.five)}</b></div><div>近 15 分鐘<b>${vol(v.fifteen)}</b></div></div></section>`}
       <section><h4>均線與突破位置</h4><div class="grid2">
         <div>MA5 / MA20<b>${fmt(t.sma5)} / ${fmt(t.sma20)}</b></div><div>MA60<b>${fmt(t.sma60)}</b></div>
         <div>20 日高點<b>${fmt(t.high20)}</b><span class="tiny ${cls(t.distance20)}">距離 ${sgn(t.distance20)}${t.breakout20 ? ' · 已突破' : ''}</span></div>
@@ -264,6 +362,7 @@ async function openStock(market, code) {
       <section><h4>相關公告</h4>${s.announcements?.items?.length ? s.announcements.items.map(a => `<div class="small">${esc(a.date)}｜${esc(a.title)}</div>`).join('') + `<div class="tiny muted">${esc(s.announcements.source)}</div>` : `<div class="muted small">${DASH} ${esc(s.announcements?.note || s.announcements?.error || '近期無公告')}</div>`}</section>
       <section><h4>相關消息</h4>${s.news?.length ? s.news.map(n => `<div class="small"><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="tiny muted">${esc(n.source)} · ${new Date(n.publishedAt).toLocaleString('zh-TW', { hour12: false })}</span></div>`).join('') : `<div class="muted small">${DASH}</div>`}<div class="tiny muted">${esc(s.newsMatch)}</div></section>
       <section><a href="https://www.tradingview.com/symbols/${esc(tvSym.replace(':', '-'))}/" target="_blank" rel="noopener">在 TradingView 開啟</a></section>`;
+    if (s.staticSite) { const box = $('tvMini'); const sc = document.createElement('script'); sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js'; sc.async = true; sc.textContent = JSON.stringify({ symbol: tvSym, width: '100%', height: 220, locale: 'zh_TW', dateRange: '1D', colorTheme: 'light', isTransparent: true, autosize: true }); box.appendChild(sc); }
   } catch (e) { dr.innerHTML = `<button class="close" onclick="closeDrawer()">關閉</button><p>查詢失敗：${esc(e.message)}</p>`; }
 }
 function closeDrawer() { $('overlay').classList.remove('open'); $('drawer').classList.remove('open'); $('drawer').setAttribute('aria-hidden', 'true'); }
@@ -326,7 +425,7 @@ const Podcast = {
     const img = e.summaryImage;
     return `<div class="card"><div class="tiny muted">${esc(e.showName)} · ${esc(e.host)} · ${esc(e.episodeLabel)} · ${esc(e.date)} · ${esc(e.duration || '')}</div>
       <h2>${esc(e.title)}</h2>
-      ${img ? `<img class="summary-img" src="${esc(img.src.startsWith('/podcast-images/') ? img.src : '/podcast-images/' + img.src.replace(/^\//, ''))}" alt="${esc(img.alt)}" width="${img.width || ''}" height="${img.height || ''}" loading="lazy" onerror="this.outerHTML='<div class=explain>摘要圖檔尚未匯入：'+this.alt+'</div>'">` : '<div class="explain">此集尚無摘要圖。</div>'}
+      ${img ? `<img class="summary-img" src="${esc(imgUrl(img.src))}" alt="${esc(img.alt)}" width="${img.width || ''}" height="${img.height || ''}" loading="lazy" onerror="this.outerHTML='<div class=explain>摘要圖檔尚未匯入：'+this.alt+'</div>'">` : '<div class="explain">此集尚無摘要圖。</div>'}
       ${e.description ? `<p class="small">${esc(e.description)}</p>` : ''}
       ${(e.sections || []).map(s => `<div class="sec" id="sec-${esc(s.id)}"><h3>${esc(s.title)} ${s.label ? `<span class="badge ${labelClass(s.label)}">${esc(s.label)}</span>` : ''}</h3>
         ${(s.items || []).map(it => `<div class="it" ${it.time ? `data-tc="${esc(it.time)}"` : ''}>${it.time ? `<span class="tc">${esc(it.time)}</span>` : ''}${it.label ? `<span class="badge ${labelClass(it.label)}">${esc(it.label)}</span> ` : ''}<b>${esc(it.title || '')}</b><div class="small">${esc(it.text || '')}</div>${it.source ? `<div class="tiny muted">來源：${it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">${esc(it.source)}</a>` : esc(it.source)}${it.date ? ` · ${esc(it.date)}` : ''}</div>` : ''}${(it.links || []).length ? `<div class="tiny muted">來源：${it.links.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('、')}</div>` : ''}${it.limits ? `<div class="tiny muted">查核限制：${esc(it.limits)}</div>` : ''}</div>`).join('')}</div>`).join('')}
@@ -388,7 +487,7 @@ const Post = {
     const lastPts = series.map(s => s.points.at(-1));
     return `<div class="row spread"><div class="row"><div class="tabs" id="exEtf"><button data-v="0" class="${!this.exEtf ? 'on' : ''}">證交所全市場</button><button data-v="1" class="${this.exEtf ? 'on' : ''}">扣除 ETF（上市＋上櫃）</button></div>
       <div class="tabs" id="range">${[[30, '1 月'], [90, '3 月'], [180, '6 月'], [365, '1 年'], [0, '全部']].map(([v, l]) => `<button data-v="${v}" class="${this.range === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-      <div class="row">${series.map(s => `<a class="small" href="/api/margin/series.csv?id=${s.id}" download>下載 ${esc(s.name)} CSV</a>`).join('')}</div></div>
+      <div class="row">${series.map(s => `<a class="small" href="${csvUrl('series', s.id)}" download>下載 ${esc(s.name)} CSV</a>`).join('')}</div></div>
       <div class="stats" style="grid-template-columns:repeat(${series.length},1fr)">${series.map((s, i) => `<div class="stat"><div class="k">${esc(s.name)}</div><div class="v num">${lastPts[i] ? fmt(lastPts[i].value, 2) + '%' : DASH}</div><div class="tiny muted">資料日期 ${esc(lastPts[i]?.date || DASH)} · ${esc(s.meta?.source || '')}</div></div>`).join('')}</div>
       ${lineChart({ series, yFmt: v => fmt(v, 0) + '%' })}
       ${series.map(s => `<div class="tiny muted">${esc(s.name)}：${esc(s.meta?.basis || '')}；最後更新 ${s.meta?.updatedAt ? tFmt(s.meta.updatedAt, 'Asia/Taipei') : DASH}</div>`).join('')}
@@ -399,7 +498,7 @@ const Post = {
     const t = this.totals; const rows = t.rows || [];
     const ten = rows.slice(0, 10);
     const pts = rows.slice().reverse();
-    return `<div class="row spread"><div><h3>融資餘額（近 10 個交易日）</h3><div class="tiny muted">${esc(t.basis || '')}</div></div><a class="small" href="/api/margin/totals.csv" download>下載 CSV</a></div>
+    return `<div class="row spread"><div><h3>融資餘額（近 10 個交易日）</h3><div class="tiny muted">${esc(t.basis || '')}</div></div><a class="small" href="${csvUrl('totals')}" download>下載 CSV</a></div>
       <div class="scroll" style="max-height:none;margin-top:8px"><table><thead><tr><th class="l">日期</th><th>上市（億元）</th><th>上櫃（億元）</th><th>合計（億元）</th><th>較前一交易日（億元）</th></tr></thead><tbody>
       ${ten.map(r => `<tr><td class="l">${esc(r.date)}</td><td class="num">${fmt(r.twse, 2)}</td><td class="num">${fmt(r.tpex, 2)}</td><td class="num"><b>${fmt(r.total, 2)}</b>${r.complete ? '' : ' <span class="badge warn">缺一市場</span>'}</td><td class="num ${cls(r.change)}">${sgn(r.change, 2, '')}</td></tr>`).join('') || `<tr><td colspan="5" class="l muted">${DASH}</td></tr>`}</tbody></table></div>
       <h3 style="margin-top:14px">融資餘額走勢（億元）</h3>
@@ -415,7 +514,7 @@ const Post = {
     rows.sort((a, b) => ((a[key] ?? -Infinity) > (b[key] ?? -Infinity) ? 1 : (a[key] ?? -Infinity) < (b[key] ?? -Infinity) ? -1 : 0) * dir);
     rows = rows.slice(0, this.top);
     const th = (k, l, left) => `<th class="sortable ${left ? 'l' : ''}" data-rsort="${k}">${l}${key === k ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-    return `<div class="row spread"><div><h3>融資維持率最低 TOP 100</h3><div class="tiny muted">上市＋上櫃普通股 · 融資餘額 ≥ 1,000 張 · 依推估維持率由低到高</div></div><a class="small" href="/api/margin/ranking.csv" download>下載 CSV</a></div>
+    return `<div class="row spread"><div><h3>融資維持率最低 TOP 100</h3><div class="tiny muted">上市＋上櫃普通股 · 融資餘額 ≥ 1,000 張 · 依推估維持率由低到高</div></div><a class="small" href="${csvUrl('ranking')}" download>下載 CSV</a></div>
       <div class="meta" style="margin:8px 0"><span>資料日期 <b>${esc(r.date || DASH)}</b></span><span>最後成功 <b>${r.updatedAt ? tFmt(r.updatedAt, 'Asia/Taipei') : DASH}</b></span><span>筆數 <b>${r.count ?? DASH}</b></span><span>低於 130% <b class="up">${r.below130 ?? DASH}</b> 檔</span><span>來源 <b>${esc(r.source || DASH)}</b></span>${r.status?.lastError ? `<span class="badge warn" title="${esc(r.status.lastError)}">最近一次：${esc(r.status.lastError)}</span>` : ''}</div>
       <div class="row"><input type="search" id="rq" placeholder="代號／名稱" value="${esc(this.rq)}">
         <div class="tabs" id="top">${[20, 50, 100].map(n => `<button data-v="${n}" class="${this.top === n ? 'on' : ''}">前 ${n}</button>`).join('')}</div>
@@ -427,6 +526,9 @@ const Post = {
       ${this.adminBox('ranking')}`;
   },
   adminBox(kind) {
+    if (STATIC) return `<details class="admin"><summary>管理者：CSV 匯入與手動更新（免費版）</summary><div class="small" style="margin-top:6px">
+      1. 在 GitHub repo 的 <code>imports/</code> 資料夾上傳 CSV：${kind === 'ranking' ? '<code>margin-ranking.csv</code>（date,code,name,ratio,close,cost,balance,change1,change20,industry）' : '<code>wantgoo-tse-exetf.csv</code>、<code>wantgoo-otc-exetf.csv</code>（date,value）'}。<br>
+      2. 到 Actions 的「更新網站」按 Run workflow（或等下一次排程）。驗證失敗不會替換現有資料，錯誤會出現在下方更新紀錄。</div></details>`;
     return `<details class="admin"><summary>管理者：CSV 匯入與手動更新</summary>
       <div class="row" style="margin-top:8px"><input type="password" id="admTok" placeholder="管理者權杖" value="${esc(sessionStorage.getItem('admTok') || '')}">
       ${kind === 'series' ? `<select id="admSeries"><option value="wantgoo-tse-exetf">上市（扣除 ETF）</option><option value="wantgoo-otc-exetf">上櫃（扣除 ETF）</option></select>` : ''}

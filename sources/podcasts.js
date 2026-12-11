@@ -24,7 +24,7 @@ const ALIASES = [
 const fold = s => String(s || '').normalize('NFKC').toLowerCase();
 
 let cache = { mtime: 0, episodes: [] };
-function dir() { return path.join(config.dataDir, 'podcasts', 'episodes'); }
+function dir() { return path.join(config.podcastDir || path.join(config.dataDir, 'podcasts'), 'episodes'); }
 
 function load() {
   const d = dir();

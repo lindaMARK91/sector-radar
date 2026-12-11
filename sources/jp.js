@@ -63,7 +63,10 @@ function computeDaily(u, hist, { todayIso } = {}) {
     const vols = bars.slice(-20).map(b => b[2]).filter(v => v != null);
     const volsPrev = bars.slice(-21, -1).map(b => b[2]).filter(v => v != null);
     const highs20 = bars.slice(-21, -1).map(b => b[3]).filter(v => v != null);
-    return { ...s, sector: s.industry, lastClose: last, returns: { 1: pct(last, close(1)), 5: pct(last, close(5)), 20: pct(last, close(20)), 60: pct(last, close(60)) }, avgVolume20: avg(vols), lastVolume: H ? bars[H - 1][2] : null, avgVolume20Prev: avg(volsPrev), high20: highs20.length ? Math.max(...highs20) : null, historyDate: H ? new Date(bars[H - 1][0]).toISOString().slice(0, 10) : null };
+    const highs60 = bars.slice(-61, -1).map(b => b[3]).filter(v => v != null);
+    const closes = bars.map(b => b[1]).filter(v => v != null);
+    const sma = n => (closes.length >= n ? avg(closes.slice(-n)) : null);
+    return { ...s, sector: s.industry, sma5: sma(5), sma20: sma(20), sma60: sma(60), high60: highs60.length ? Math.max(...highs60) : null, lastClose: last, returns: { 1: pct(last, close(1)), 5: pct(last, close(5)), 20: pct(last, close(20)), 60: pct(last, close(60)) }, avgVolume20: avg(vols), lastVolume: H ? bars[H - 1][2] : null, avgVolume20Prev: avg(volsPrev), high20: highs20.length ? Math.max(...highs20) : null, historyDate: H ? new Date(bars[H - 1][0]).toISOString().slice(0, 10) : null };
   });
 }
 

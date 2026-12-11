@@ -1,0 +1,107 @@
+# 免費版：GitHub Actions 定時抓資料、產生靜態網站並發布到 GitHub Pages。
+# 不需要任何主機；你的電腦關機也會照跑。執行紀錄在 Actions 頁面與網站 api/status.json。
+name: 更新網站
+on:
+  schedule:
+    - cron: '*/10 0-7 * * 1-5'    # 台灣 08:00–15:59：台股、日股盤中與收盤
+    - cron: '*/15 8-15 * * 1-5'   # 台灣 16:00–23:59：盤後歷史、18:30 排行、21:00 融資與補查
+    - cron: '*/10 14-21 * * 1-5'  # 台灣 22:00–05:59：美股盤中
+    - cron: '0 */3 * * *'         # 每 3 小時：新聞與週末維護
+  workflow_dispatch:
+    inputs:
+      job:
+        description: '強制執行的工作（逗號分隔，空白＝依排程），例如 margin-ranking,margin-totals'
+        required: false
+        default: ''
+  push:
+    branches: [main]
+    paths: ['imports/**', 'podcasts/**', 'public/**']
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 取出資料分支 state
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "radar-bot@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin state >/dev/null; then
+            git fetch origin state:state
+            git worktree add data state
+          else
+            git worktree add --orphan -b state data
+          fi
+      - name: 還原盤中快取
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            data/tw/live.json
+            data/jp/live.json
+            data/us/live.json
+            data/index/us-quotes.json
+            data/jp/history.json
+            data/tw/announcements-tse.json
+            data/tw/announcements-otc.json
+          key: radar-${{ github.run_id }}
+          restore-keys: radar-
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 執行到期工作
+        env:
+          DATA_DIR: data
+          PODCAST_DIR: podcasts
+          FORCE_JOB: ${{ github.event.inputs.job }}
+          GOOGLE_TRANSLATE_KEY: ${{ secrets.GOOGLE_TRANSLATE_KEY }}
+          JIN10_FEED_URL: ${{ secrets.JIN10_FEED_URL }}
+        run: node scripts/ci-run.js
+      - name: 產生靜態網站
+        env:
+          DATA_DIR: data
+          PODCAST_DIR: podcasts
+        run: node scripts/build-static.js dist
+      - name: 儲存資料到 state 分支
+        run: |
+          cd data
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -q -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
+            git push -q origin state
+          fi
+      - name: 儲存盤中快取
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: |
+            data/tw/live.json
+            data/jp/live.json
+            data/us/live.json
+            data/index/us-quotes.json
+            data/jp/history.json
+            data/tw/announcements-tse.json
+            data/tw/announcements-otc.json
+          key: radar-${{ github.run_id }}
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: 讀回網站資料日期與最後成功時間
+        run: |
+          sleep 20
+          curl -fsS "${{ steps.deploy.outputs.page_url }}api/status.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log('網站產生時間',j.builtAt);for(const [k,v] of Object.entries(j.status))console.log(k.padEnd(18),'最後成功',v.lastSuccess||'—',v.lastError?'｜最近錯誤 '+v.lastError:'')})"

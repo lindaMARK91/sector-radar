@@ -117,7 +117,7 @@ async function updateHistory({ days = 70, now = new Date() } = {}) {
   return { added, totalDays: keys.length, latest: keys.at(-1)?.split('/').pop() };
 }
 
-function loadHistory(n = 61) {
+function loadHistory(n = 66) {
   return store.list('tw/daily').slice(-n).map(k => store.get(k)).filter(Boolean);
 }
 
@@ -127,14 +127,18 @@ function computeDaily(universe, hist) {
   const series = code => hist.map(d => d.tse[code] || d.otc[code] || null);
   return universe.stocks.map(s => {
     const ser = series(s.code);
-    const close = i => ser[H - 1 - i]?.close ?? null;
+    // 無成交日收盤為空：往前找最近有收盤的交易日（最多 5 天）
+    const close = i => { for (let j = i; j < i + 6 && H - 1 - j >= 0; j++) { const c = ser[H - 1 - j]?.close; if (c != null) return c; } return null; };
     const last = close(0);
     const ret = n => (H > n ? pct(last, close(n)) : null);
+    const recent = ser.slice(-66);
     const vols = ser.slice(-20).map(x => x?.volume).filter(v => v != null);
     const volsPrev = ser.slice(-21, -1).map(x => x?.volume).filter(v => v != null);
     const highs20 = ser.slice(-21, -1).map(x => x?.high).filter(v => v != null);
     const highs60 = ser.slice(-61, -1).map(x => x?.high).filter(v => v != null);
-    return { ...s, lastClose: last, returns: { 1: ret(1), 5: ret(5), 20: ret(20), 60: ret(60) }, avgVolume20: avg(vols), lastVolume: ser[H - 1]?.volume ?? null, avgVolume20Prev: avg(volsPrev), high20: highs20.length ? Math.max(...highs20) : null, high60: highs60.length ? Math.max(...highs60) : null, historyDate: hist.at(-1)?.date || null };
+    const closes = recent.map(x => x?.close).filter(v => v != null);
+    const sma = n => (closes.length >= n ? avg(closes.slice(-n)) : null);
+    return { ...s, sma5: sma(5), sma20: sma(20), sma60: sma(60), lastClose: last, returns: { 1: ret(1), 5: ret(5), 20: ret(20), 60: ret(60) }, avgVolume20: avg(vols), lastVolume: ser[H - 1]?.volume ?? null, avgVolume20Prev: avg(volsPrev), high20: highs20.length ? Math.max(...highs20) : null, high60: highs60.length ? Math.max(...highs60) : null, historyDate: hist.at(-1)?.date || null };
   });
 }
 
