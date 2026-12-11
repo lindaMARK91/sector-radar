@@ -1,0 +1,15 @@
+{
+  "name": "sector-radar-tw",
+  "version": "1.0.0",
+  "description": "族群雷達繁中獨立網站：台日美三市場族群監控、指數貢獻、財經跑馬燈、Podcast 資料庫、盤後融資資料",
+  "main": "server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "job": "node scripts/run-job.js"
+  },
+  "license": "UNLICENSED",
+  "private": true
+}

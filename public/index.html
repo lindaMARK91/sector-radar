@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>族群雷達</title>
+<meta name="description" content="台股、日股、美股族群監控、指數貢獻、財經跑馬燈、Podcast 資料庫與盤後融資資料">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="clock" aria-live="off"><span class="t num" id="clock">--:--:--</span><span class="z" id="clockZone">台灣時間</span></div>
+  <div class="brand">
+    <h1>族群雷達</h1>
+    <div class="tabs" role="tablist" id="marketTabs">
+      <button data-m="TW" class="on" role="tab">台股</button><button data-m="JP" role="tab">日股</button><button data-m="US" role="tab">美股</button>
+    </div>
+  </div>
+  <nav class="entries">
+    <button class="pod" id="btnPodcast">🎧 Podcast</button>
+    <button class="post" id="btnPost">📊 盤後資料</button>
+  </nav>
+</header>
+<div class="ticker" id="ticker">
+  <span class="tiny hide-m">財經快訊</span>
+  <div class="lane"><div class="track" id="tickerTrack"><span class="item">新聞載入中…</span></div></div>
+  <span class="health" id="tickerHealth"></span>
+  <button id="tickerPause" aria-pressed="false">暫停</button>
+</div>
+<main>
+  <section id="viewMonitor"></section>
+  <section id="viewPodcast" class="hidden"></section>
+  <section id="viewPost" class="hidden"></section>
+</main>
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" aria-hidden="true"></aside>
+<script src="/app.js"></script>
+</body>
+</html>

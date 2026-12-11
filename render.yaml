@@ -1,0 +1,19 @@
+# Render Blueprint：一個常駐 Web Service + 持久磁碟（排程在程序內執行，無訪客也會跑）
+services:
+  - type: web
+    name: sector-radar-tw
+    runtime: docker
+    plan: starter            # 需常駐方案，免費方案會休眠導致排程停止
+    region: singapore
+    healthCheckPath: /api/status
+    disk:
+      name: radar-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: ADMIN_TOKEN
+        generateValue: true
+      - key: GOOGLE_TRANSLATE_KEY
+        sync: false
+      - key: JIN10_FEED_URL
+        sync: false

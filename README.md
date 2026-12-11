@@ -1,0 +1,89 @@
+# 族群雷達（繁中獨立版）
+
+台股、日股、美股族群監控，加上「指數在被誰拉？」、繁中財經跑馬燈、Podcast 資料庫與盤後融資資料。
+以參考站公開的前端與 API 行為為藍本從零重建，可獨立部署，不連動原站、原網址或原站資料庫。
+
+## 架構
+
+| 部分 | 檔案 | 說明 |
+|---|---|---|
+| 伺服器 | `server.js` | Node 22 原生 `http`，零外部套件；靜態檔＋ JSON API |
+| 排程 | `lib/jobs.js` | 程序內排程（無訪客也會執行）；`POST /api/admin/run/:job` 供外部排程備援觸發 |
+| 儲存 | `lib/store.js` | JSON 檔原子寫入於 `DATA_DIR`（部署時掛持久磁碟）；執行紀錄 `meta/job-log`、來源狀態 `meta/status` |
+| 抓取 | `lib/http.js` | 逾時、重試、尊重 `Retry-After`、來源封鎖時退避 10 分鐘 |
+| 族群計算 | `lib/radar.js`、`lib/views.js` | 候選（漲幅 ≥3%、量比 ≥1.5）、啟動（≥5 檔候選）、族群平均（有資料的全體成員） |
+| 台股 | `sources/tw.js` | 證交所／櫃買 OpenAPI 名單與股數；官方每日收盤回補 60+ 交易日；Yahoo 延遲盤中 |
+| 日股 | `sources/jp.js` | JPX 月更名單（Prime／Standard／Growth）；Yahoo 日線與延遲盤中 |
+| 美股 | `sources/us.js` | 六族群 60 檔；Yahoo 1 分 K，分鐘欄位為滾動報酬 |
+| 指數貢獻 | `sources/indexImpact.js` | 台股市值推估、野村 1321/1306 ETF 組成、SPY 持倉、QQQ 持倉（CSV 匯入） |
+| 跑馬燈 | `sources/news.js` | 非凡播放清單 `PLAdExbOo1R3w`（排除錢線百分百、完整版、直播）、CNBC、東京電視台 BIZ、金十（需設定） |
+| 個股調查 | `sources/insight.js` | 點擊才查：分時、VWAP、5／15 分量能、均線與突破、漲幅、族群排名、相對市場、公告、消息 |
+| Podcast | `sources/podcasts.js` | 單集 JSON 檔、程式化全文搜尋與別名，不呼叫 AI |
+| 盤後 | `sources/margin.js` | 融資餘額（億元）、全市場維持率、TOP 100、CSV 匯入、快照與更新紀錄 |
+| 前端 | `public/` | 原生 JS／CSS，電腦與手機版 |
+| 工具 | `tools/` | 本機轉錄（TXT／MD／SRT）、摘要圖產生、Podcast 匯入 |
+
+## 本機執行
+
+```bash
+node server.js                       # http://localhost:8080
+ADMIN_TOKEN=自訂權杖 node server.js    # 啟用管理者 CSV 匯入
+node scripts/run-job.js tw-universe tw-history tw-live   # 手動跑工作
+npm test                             # 31 項測試
+```
+
+在需經代理的網路環境，Node 內建 fetch 需加 `NODE_USE_ENV_PROXY=1`。
+
+## 環境變數
+
+| 名稱 | 必要 | 用途 |
+|---|---|---|
+| `DATA_DIR` | 建議 | 資料目錄，部署時指到持久磁碟（預設 `./data`） |
+| `ADMIN_TOKEN` | 是 | 管理者 CSV 匯入、手動更新、外部排程觸發 |
+| `GOOGLE_TRANSLATE_KEY` | 否 | 英日文標題翻繁中；未設定時顯示原文並標「未翻譯」 |
+| `JIN10_FEED_URL` | 否 | 取得金十授權或官方發布網址後設定；未設定時金十來源停用 |
+| `ENABLE_SCHEDULER` | 否 | 設 `0` 關閉程序內排程 |
+
+## 排程（皆以市場當地時間）
+
+| 工作 | 時間 | 未公布／失敗 |
+|---|---|---|
+| `tw-live` | 台灣 08:58–13:40 每 60 秒，13:45 收尾 | 下一輪再試 |
+| `jp-live` | 日本 08:58–15:40 每 120 秒 | 同上 |
+| `us-live`、`index-us-quotes` | 美東 09:28–16:10 每 120／180 秒 | 同上 |
+| `news` | 每 3 分鐘 | 保留最後有效資料，顯示各來源最後成功時間 |
+| `tw-history` | 台灣 14:30、16:00，17:00 補查 | |
+| `margin-ranking` | 工作日台灣 18:30 | 19:30、20:30、21:15、22:00、23:00 補查 |
+| `margin-totals` | 工作日台灣 21:00 | 21:30、22:00、22:30、23:30 補查 |
+
+執行紀錄：`GET /api/status`。備援：`.github/workflows/after-hours.yml` 由 GitHub Actions 觸發盤後兩個工作並讀回狀態。
+
+## 部署（獨立雲端專案）
+
+1. 建一個新的 Git repo 放這份原始碼（不要用原站的 repo）。
+2. 任一支援 Docker 與持久磁碟、可常駐的平台。附 `render.yaml`（Render Starter＋1 GB 磁碟）。
+   其他平台：用 `Dockerfile`，把持久磁碟掛到 `/data`，設定 `ADMIN_TOKEN`。
+3. 首次啟動後，排程會自動建立名單並回補歷史（台股約 10 分鐘，日股約 2 分鐘）。
+4. 在 repo Secrets 設 `RADAR_URL`、`RADAR_ADMIN_TOKEN`，啟用 GitHub Actions 備援排程。
+
+> 若改用會縮到零的平台（如 Cloud Run），程序內排程不會在無流量時執行，必須改由 Cloud Scheduler 呼叫 `/api/admin/run/:job`，並把 `DATA_DIR` 換成持久儲存。
+
+## Podcast 匯入
+
+```bash
+node tools/import-podcasts.js podcasts.json --images 摘要圖資料夾
+node tools/make-summary-card.js data/podcasts/episodes/<id>.json   # 沒有摘要圖時產生 SVG 摘要圖
+python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segments   # 本機轉錄
+```
+
+單集格式與參考站相同（`id, showId, episodeLabel, title, date, sections[].items[{title,text,time,label,links}]`），可再加 `transcript: [{time,text}]` 供逐字稿搜尋。
+
+## CSV 格式
+
+- 融資維持率排行：`date,code,name,ratio,close,cost,balance,change1,change20,industry`
+- 維持率序列（玩股網上市／上櫃扣除 ETF）：`date,value`
+- NASDAQ 100 持倉（QQQ）：含 `Ticker`、`Weight` 欄位
+
+## 資料來源與授權狀態
+
+見 `DATA_SOURCES.md`。

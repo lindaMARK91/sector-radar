@@ -1,0 +1,9 @@
+data/*
+!data/podcasts/
+data/podcasts/*
+!data/podcasts/episodes/
+!data/podcasts/images/
+node_modules
+*.log
+.env
+transcripts/

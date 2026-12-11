@@ -1,0 +1,26 @@
+# 備援排程：即使主機的程序內排程漏跑，也由 GitHub Actions 依台灣時間觸發盤後兩個工作並留下執行紀錄。
+# 需在 repo Secrets 設定 RADAR_URL（例如 https://radar.example.com）與 RADAR_ADMIN_TOKEN。
+name: after-hours-jobs
+on:
+  schedule:
+    - cron: '30 10 * * 1-5'   # 台灣 18:30 融資維持率排行
+    - cron: '30 11 * * 1-5'   # 台灣 19:30 排行補查
+    - cron: '0 13 * * 1-5'    # 台灣 21:00 融資餘額
+    - cron: '30 13 * * 1-5'   # 台灣 21:30 補查
+    - cron: '30 14 * * 1-5'   # 台灣 22:30 補查
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 觸發工作
+        env:
+          URL: ${{ secrets.RADAR_URL }}
+          TOKEN: ${{ secrets.RADAR_ADMIN_TOKEN }}
+        run: |
+          H=$(TZ=Asia/Taipei date +%H)
+          if [ "$H" -lt 21 ]; then JOB=margin-ranking; else JOB=margin-totals; fi
+          echo "工作：$JOB"
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" "$URL/api/admin/run/$JOB" | tee result.json
+          echo; echo "讀回資料日期與最後成功時間："
+          curl -fsS "$URL/api/status?n=5"
