@@ -91,7 +91,7 @@ npm test                             # 31 項測試
 
 ```bash
 node tools/import-podcasts.js podcasts.json --images 摘要圖資料夾
-node tools/make-summary-card.js data/podcasts/episodes/<id>.json   # 沒有摘要圖時產生 SVG 摘要圖
+node tools/make-summary-card.js podcasts/episodes/<id>.json   # 沒有摘要圖時產生 SVG 摘要圖
 python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segments   # 本機轉錄
 ```
 

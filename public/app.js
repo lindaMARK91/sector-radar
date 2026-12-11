@@ -386,7 +386,7 @@ const Podcast = {
       <aside class="card pod-side"><h2>節目資料庫</h2>
         <div class="show-chip ${this.show === 'all' ? 'on' : ''}" data-show="all"><span class="dot" style="background:#203044"></span>全部節目 <span class="muted small">${d.total || 0}</span></div>
         ${d.shows.map(s => `<div class="show-chip ${this.show === s.id ? 'on' : ''}" data-show="${s.id}"><span class="dot" style="background:${s.color}"></span>${esc(s.name)} <span class="muted small">${s.episodeCount} 集 · ${esc(s.host)}</span></div>`).join('')}
-        <div style="margin-top:10px">${eps.map(e => `<div class="ep-item ${this.ep?.id === e.id ? 'on' : ''}" style="--c:${this.color(e.showId)}" data-ep="${esc(e.id)}"><div class="lab">${esc(e.showName)} · ${esc(e.episodeLabel)} · ${esc(e.date)}</div>${esc(e.title)}</div>`).join('') || '<p class="muted small">尚未匯入單集。請將整理稿放入 data/podcasts/episodes/。</p>'}</div>
+        <div style="margin-top:10px">${eps.map(e => `<div class="ep-item ${this.ep?.id === e.id ? 'on' : ''}" style="--c:${this.color(e.showId)}" data-ep="${esc(e.id)}"><div class="lab">${esc(e.showName)} · ${esc(e.episodeLabel)} · ${esc(e.date)}</div>${esc(e.title)}</div>`).join('') || '<p class="muted small">尚未匯入單集。請將整理稿放入 podcasts/episodes/。</p>'}</div>
       </aside>
       <div>
         <div class="card"><form id="podSearch" class="row"><input type="search" id="podQ" placeholder="搜尋全文或整理內容，例如 台積電、NVDA、資安" value="${esc(this.q)}" style="flex:1;min-width:200px">

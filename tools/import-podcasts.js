@@ -2,7 +2,7 @@
 'use strict';
 // 匯入 Podcast 整理稿：接受參考站 /api/podcasts 匯出的 JSON（{episodes:[...]}）、單集 JSON 陣列或資料夾。
 // 用法：node tools/import-podcasts.js podcasts.json [--images 圖檔資料夾]
-// 檢查必要欄位（id、showId、title、date、sections），摘要圖檔複製到 data/podcasts/images/。
+// 檢查必要欄位（id、showId、title、date、sections），摘要圖檔複製到 podcasts/images/。
 const fs = require('fs');
 const path = require('path');
 const SHOWS = ['gooaye', 'wilsonrice', 'yutinghao', 'statementdog'];

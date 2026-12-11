@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // 由單集 JSON 的「五分鐘摘要」五點產生摘要圖（SVG，1320×880），不呼叫 AI。
-// 用法：node tools/make-summary-card.js data/podcasts/episodes/gooaye-720.json
-// 輸出到 data/podcasts/images/<id>.svg，並把單集 summaryImage 指向它（已有圖檔者不覆蓋，除非 --force）
+// 用法：node tools/make-summary-card.js podcasts/episodes/gooaye-720.json
+// 輸出到 podcasts/images/<id>.svg，並把單集 summaryImage 指向它（已有圖檔者不覆蓋，除非 --force）
 const fs = require('fs');
 const path = require('path');
 const COLORS = { gooaye: '#c2410c', wilsonrice: '#2563eb', yutinghao: '#7c3aed', statementdog: '#0f766e' };

@@ -1,5 +1,5 @@
 'use strict';
-// Podcast 資料庫：讀取 data/podcasts/episodes/*.json（與參考站相同的單集格式），程式化全文搜尋，不呼叫 AI。
+// Podcast 資料庫：讀取 podcasts/episodes/*.json（與參考站相同的單集格式），程式化全文搜尋，不呼叫 AI。
 const fs = require('fs');
 const path = require('path');
 const config = require('../lib/config');
