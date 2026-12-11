@@ -24,7 +24,7 @@ function load(src) {
 }
 
 function run(src, imagesDir, dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data')) {
-  const epDir = path.join(dataDir, 'podcasts', 'episodes'), imgDir = path.join(dataDir, 'podcasts', 'images');
+  const podDir = process.env.PODCAST_DIR || path.join(__dirname, '..', 'podcasts'); const epDir = path.join(podDir, 'episodes'), imgDir = path.join(podDir, 'images');
   fs.mkdirSync(epDir, { recursive: true }); fs.mkdirSync(imgDir, { recursive: true });
   const report = { ok: 0, failed: [] };
   for (const e of load(src)) {

@@ -37,7 +37,7 @@ if (require.main === module) {
   if (!file) { console.error('用法：node tools/make-summary-card.js <episode.json> [--force]'); process.exit(1); }
   const ep = JSON.parse(fs.readFileSync(file, 'utf8'));
   const dataDir = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
-  const imgDir = path.join(dataDir, 'podcasts', 'images');
+  const imgDir = path.join(process.env.PODCAST_DIR || path.join(__dirname, '..', 'podcasts'), 'images');
   fs.mkdirSync(imgDir, { recursive: true });
   const existing = ep.summaryImage?.src && fs.existsSync(path.join(imgDir, path.basename(ep.summaryImage.src)));
   if (existing && !process.argv.includes('--force')) { console.log('已有摘要圖，略過（加 --force 覆蓋）'); process.exit(0); }
