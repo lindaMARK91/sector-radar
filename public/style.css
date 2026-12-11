@@ -119,3 +119,15 @@ tr.click{cursor:pointer}tr.click:hover{background:#f3f7fc}
   .entries button{padding:6px 10px;font-size:.85rem}
   .hide-m{display:none}
 }
+/* Podcast 單集：放大字體方便閱讀 */
+#podEpisode .card{font-size:1.12rem;line-height:1.75}
+#podEpisode h2{font-size:1.6rem;line-height:1.35}
+#podEpisode .sec h3{font-size:1.3rem}
+#podEpisode .it b{font-size:1.18rem}
+#podEpisode .small{font-size:1.05rem}
+#podEpisode .tiny{font-size:.92rem}
+#podEpisode .badge{font-size:.85rem}
+#podEpisode .it .tc{font-size:.92rem}
+#podEpisode .explain{font-size:1rem}
+#podEpisode .it{margin:12px 0}
+@media (max-width:700px){#podEpisode .card{font-size:1.06rem}#podEpisode h2{font-size:1.35rem}}
