@@ -350,7 +350,7 @@ function lineChart({ series, height = 300, yFmt = v => fmt(v, 1), xKey = 'date' 
   const id = 'c' + Math.random().toString(36).slice(2, 8);
   window._charts = window._charts || {};
   window._charts[id] = { dates, series, x, L, W, yFmt };
-  return `<div class="rel" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" class="chart" style="height:${H}px" preserveAspectRatio="none">
+  return `<div class="rel" data-chart="${id}"><svg viewBox="0 0 ${W} ${H}" class="chart" style="height:auto">
     <g class="grid">${ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${yFmt(t)}</text>`).join('')}</g>
     ${xt.map(d => `<text x="${x(d)}" y="${H - 6}" text-anchor="middle">${d.slice(5)}</text>`).join('')}
     ${series.map(s => `<path d="${s.points.map((p, i) => `${i ? 'L' : 'M'}${x(p[xKey]).toFixed(1)},${y(p.value).toFixed(1)}`).join('')}" fill="none" stroke="${s.color}" stroke-width="2"/>`).join('')}

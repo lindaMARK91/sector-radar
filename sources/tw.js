@@ -105,7 +105,7 @@ async function updateHistory({ days = 70, now = new Date() } = {}) {
     if (checked++ > 100) break;
     const day = await fetchDay(d);
     if (day) { store.set(`tw/daily/${d}`, day); added++; }
-    await new Promise(r => setTimeout(r, 3000)); // 證交所約每 5 秒 3 次上限，保持間隔
+    await new Promise(r => setTimeout(r, 6000)); // 證交所對連續請求會暫時封鎖，保持 6 秒間隔
   }
   try { // 櫃買指數官方收盤
     const rows = await request('https://www.tpex.org.tw/openapi/v1/tpex_index');

@@ -8,7 +8,10 @@ const yahoo = require('./yahoo');
 
 const cache = new Map();
 
-function volumeWindows(bars, minutes, barMinutes = 1) {
+function volumeWindows(allBars, minutes, barMinutes = 1) {
+  let end = allBars.length; // 去掉收盤後成交量為 0 的尾端佔位 K 棒
+  while (end > 0 && !allBars[end - 1].v) end--;
+  const bars = allBars.slice(0, end);
   const n = Math.max(1, Math.round(minutes / barMinutes));
   if (bars.length < n) return null;
   const sum = arr => arr.reduce((a, b) => a + (b.v || 0), 0);
