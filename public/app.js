@@ -105,6 +105,7 @@ const StaticApi = {
     if (p === '/api/podcasts') return this.get('podcasts.json', 3600000);
     if (p === '/api/podcasts/search') return this.search(q.q || '', q.show || 'all', q.scope || 'all');
     if (p.startsWith('/api/podcasts/episode/')) return this.get(`episodes/${p.split('/').pop()}.json`, 3600000);
+    if (p === '/api/rotation') return this.get('rotation.json');
     if (p === '/api/fundamentals') return this.get('fundamentals.json');
     if (p === '/api/fundamentals/stock') return this.get(`fund/${q.code}.json`).catch(() => ({ revenue: null, tdcc: null }));
     if (p === '/api/margin/totals') return this.get('margin-totals.json');
@@ -147,6 +148,9 @@ function setView(v) {
   $('viewMonitor').classList.toggle('hidden', v !== 'monitor');
   $('viewPodcast').classList.toggle('hidden', v !== 'podcast');
   $('viewPost').classList.toggle('hidden', v !== 'post');
+  $('viewRot').classList.toggle('hidden', v !== 'rotation');
+  $('btnRot').classList.toggle('on', v === 'rotation');
+  if (v === 'rotation') Rotation.open();
   $('btnPodcast').classList.toggle('on', v === 'podcast');
   $('btnPost').classList.toggle('on', v === 'post');
   if (v === 'podcast') Podcast.open();
@@ -155,6 +159,7 @@ function setView(v) {
 }
 $('btnPodcast').onclick = () => setView(state.view === 'podcast' ? 'monitor' : 'podcast');
 $('btnPost').onclick = () => setView(state.view === 'post' ? 'monitor' : 'post');
+$('btnRot').onclick = () => setView(state.view === 'rotation' ? 'monitor' : 'rotation');
 $('marketTabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   state.market = b.dataset.m; state.period = 'day'; state.exchange = 'all'; state.sector = 'all'; state.sort = null; state.mode = 'live'; state.expanded.clear();
@@ -502,6 +507,85 @@ function bindCharts(root) {
   });
 }
 
+/* ---------- 族群輪動 ---------- */
+const QUAD = { 'lead-up': ['領先且轉強', '#c0392b'], 'lead-down': ['領先但轉弱', '#e08e3c'], 'lag-up': ['落後但轉強', '#2f7dd1'], 'lag-down': ['落後且轉弱', '#7b8794'] };
+const Rotation = {
+  data: null, ex: 'all', n: 5, pick: null, sort: null,
+  async open() { if (!this.data) { $('viewRot').innerHTML = '<div class="card muted">載入中…</div>'; this.data = await api('/api/rotation').catch(e => ({ error: e.message })); } this.render(); },
+  view() { return this.data?.views?.[`${this.ex}-${this.n}`]; },
+  spark(trend, total) {
+    const W = 96, H = 26, pts = trend.map((r, i) => r == null ? null : [4 + i * (W - 8) / Math.max(1, trend.length - 1), 3 + (r - 1) / Math.max(1, total - 1) * (H - 6)]);
+    const d = pts.filter(Boolean).map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+    const last = pts.filter(Boolean).at(-1);
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><line x1="0" y1="${H / 2}" x2="${W}" y2="${H / 2}" stroke="#e5e7eb"/><path d="${d}" fill="none" stroke="#1f4e8c" stroke-width="1.6"/>${last ? `<circle cx="${last[0]}" cy="${last[1]}" r="2.6" fill="#1f4e8c"/>` : ''}</svg>`;
+  },
+  chart(v) {
+    const S = v.sectors.filter(s => s.rel != null && s.momentum != null);
+    if (!S.length) return '<div class="muted">歷史資料不足，無法畫圖</div>';
+    const W = 900, H = 520, L = 56, R = 20, T = 20, B = 44;
+    const mx = Math.max(1, ...S.map(s => Math.abs(s.rel))) * 1.12, my = Math.max(1, ...S.map(s => Math.abs(s.momentum))) * 1.12;
+    const x = val => L + (val + mx) / (2 * mx) * (W - L - R), y = val => T + (1 - (val + my) / (2 * my)) * (H - T - B);
+    const maxM = Math.max(...S.map(s => s.members));
+    const ticks = (m, f) => [-m, -m / 2, 0, m / 2, m].map(f);
+    const label = new Set([...S].sort((a, b) => Math.hypot(b.rel / mx, b.momentum / my) - Math.hypot(a.rel / mx, a.momentum / my)).slice(0, 14).map(s => s.name));
+    if (this.pick) label.add(this.pick);
+    return `<svg class="quad" viewBox="0 0 ${W} ${H}" role="img" aria-label="族群輪動四象限圖">
+      <rect x="${x(0)}" y="${T}" width="${W - R - x(0)}" height="${y(0) - T}" fill="#fdf0ee"/><rect x="${L}" y="${T}" width="${x(0) - L}" height="${y(0) - T}" fill="#eef5fd"/>
+      <rect x="${x(0)}" y="${y(0)}" width="${W - R - x(0)}" height="${H - B - y(0)}" fill="#fdf6ec"/><rect x="${L}" y="${y(0)}" width="${x(0) - L}" height="${H - B - y(0)}" fill="#f3f4f6"/>
+      ${ticks(mx, v2 => `<line x1="${x(v2)}" y1="${T}" x2="${x(v2)}" y2="${H - B}" stroke="#e5e7eb"/><text x="${x(v2)}" y="${H - B + 16}" text-anchor="middle" class="ax">${v2 > 0 ? '+' : ''}${v2.toFixed(1)}</text>`).join('')}
+      ${ticks(my, v2 => `<line x1="${L}" y1="${y(v2)}" x2="${W - R}" y2="${y(v2)}" stroke="#e5e7eb"/><text x="${L - 6}" y="${y(v2) + 4}" text-anchor="end" class="ax">${v2 > 0 ? '+' : ''}${v2.toFixed(1)}</text>`).join('')}
+      <line x1="${x(0)}" y1="${T}" x2="${x(0)}" y2="${H - B}" stroke="#94a3b8" stroke-width="1.5"/><line x1="${L}" y1="${y(0)}" x2="${W - R}" y2="${y(0)}" stroke="#94a3b8" stroke-width="1.5"/>
+      <text x="${W - R - 6}" y="${T + 16}" text-anchor="end" class="ql" fill="${QUAD['lead-up'][1]}">領先且轉強</text><text x="${L + 6}" y="${T + 16}" class="ql" fill="${QUAD['lag-up'][1]}">落後但轉強</text>
+      <text x="${W - R - 6}" y="${H - B - 8}" text-anchor="end" class="ql" fill="${QUAD['lead-down'][1]}">領先但轉弱</text><text x="${L + 6}" y="${H - B - 8}" class="ql" fill="${QUAD['lag-down'][1]}">落後且轉弱</text>
+      <text x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle" class="ax">相對強弱（族群 − 大盤，百分點）→</text>
+      <text transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle" class="ax">動能（較 ${esc(v.pastDate || '')} 的變化）→</text>
+      ${S.map(s => { const r = 5 + 13 * Math.sqrt(s.members / maxM), on = this.pick === s.name; return `<g class="dot" data-rpick="${esc(s.name)}"><circle cx="${x(s.rel)}" cy="${y(s.momentum)}" r="${r}" fill="${QUAD[s.quadrant]?.[1] || '#999'}" fill-opacity="${on ? 0.95 : 0.55}" stroke="${on ? '#111' : '#fff'}" stroke-width="${on ? 2.5 : 1}"><title>${esc(s.name)}：相對 ${sgn(s.rel, 2, '')}、動能 ${sgn(s.momentum, 2, '')}</title></circle>${label.has(s.name) ? `<text x="${x(s.rel)}" y="${y(s.momentum) - r - 3}" text-anchor="middle" class="dl">${esc(s.name)}</text>` : ''}</g>`; }).join('')}
+    </svg>`;
+  },
+  detail(v) {
+    const s = v.sectors.find(x => x.name === this.pick);
+    if (!s) return `<div class="muted small">點圖上的圓點或下表的族群，看明細。圓點大小＝成員檔數。</div>`;
+    const per = this.n === 1 ? 'day' : String(this.n);
+    return `<div class="rot-detail"><div class="row spread"><h3>${esc(s.name)} <span class="badge" style="color:${QUAD[s.quadrant]?.[1]};border-color:${QUAD[s.quadrant]?.[1]}">${QUAD[s.quadrant]?.[0] || DASH}</span></h3><button data-rgo="${esc(s.name)}" data-per="${per}">在族群看板查看成員 →</button></div>
+      <div class="grid4"><div>${this.n} 日族群報酬<b class="${cls(s.ret)}">${sgn(s.ret)}</b></div><div>相對大盤<b class="${cls(s.rel)}">${sgn(s.rel, 2, ' 個百分點')}</b><span class="tiny muted">${esc(v.pastDate)} 時 ${sgn(s.relPast, 2, '')}</span></div><div>動能<b class="${cls(s.momentum)}">${sgn(s.momentum, 2, ' 個百分點')}</b></div><div>名次<b>${s.rank} / ${v.sectors.length}</b><span class="tiny muted">${s.rankChange == null ? '' : s.rankChange > 0 ? `較 ${esc(v.pastDate)} 上升 ${s.rankChange} 名` : s.rankChange < 0 ? `較 ${esc(v.pastDate)} 下降 ${-s.rankChange} 名` : '名次不變'}</span></div>
+      <div>上漲家數<b>${s.up} / ${s.members}</b></div><div>成交值占比<b>${s.share != null ? fmt(s.share, 2) + '%' : DASH}</b><span class="tiny muted">較前 5 日平均 ${sgn(s.shareChange, 2, ' 個百分點')}</span></div></div>
+      <div class="small" style="margin-top:6px">名次走勢（${esc(v.trendDates[0])} → ${esc(v.trendDates.at(-1))}）：${s.trend.map(r => r ?? DASH).join(' → ')}</div></div>`;
+  },
+  table(v) {
+    const total = v.sectors.length;
+    let rows = v.sectors.slice();
+    if (this.sort) { const { key, dir } = this.sort; rows.sort((a, b) => ((a[key] ?? -Infinity) - (b[key] ?? -Infinity)) * dir); }
+    const th = (k, l) => `<th class="sortable" data-rsort2="${k}">${l}${this.sort?.key === k ? (this.sort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+    const chg = c => c == null ? DASH : c > 0 ? `<span class="up">▲${c}</span>` : c < 0 ? `<span class="down">▼${-c}</span>` : '—';
+    return `<div class="scroll" style="max-height:none"><table><thead><tr>${th('rank', '名次')}<th class="l">族群</th>${th('rankChange', '5 日名次變化')}<th>6 日名次走勢</th>${th('rel', '相對大盤')}${th('momentum', '動能')}${th('ret', `${this.n} 日報酬`)}<th>上漲／成員</th>${th('share', '成交值占比')}<th class="l">象限</th></tr></thead><tbody>
+      ${rows.map(s => `<tr class="click ${this.pick === s.name ? 'on' : ''}" data-rpick="${esc(s.name)}"><td class="num">${s.rank}</td><td class="l"><b>${esc(s.name)}</b></td><td class="num">${chg(s.rankChange)}</td><td>${this.spark(s.trend, total)}</td><td class="num ${cls(s.rel)}">${sgn(s.rel, 2, '')}</td><td class="num ${cls(s.momentum)}">${sgn(s.momentum, 2, '')}</td><td class="num ${cls(s.ret)}">${sgn(s.ret)}</td><td class="num">${s.up}/${s.members}</td><td class="num">${s.share != null ? fmt(s.share, 2) + '%' : DASH} <span class="tiny ${cls(s.shareChange)}">${s.shareChange != null ? sgn(s.shareChange, 2, '') : ''}</span></td><td class="l small" style="color:${QUAD[s.quadrant]?.[1]}">${QUAD[s.quadrant]?.[0] || DASH}</td></tr>`).join('')}</tbody></table></div>
+      <div class="tiny muted">名次走勢：越上面名次越前面（第 1 名在最上）。相對大盤、動能單位為百分點。</div>`;
+  },
+  render() {
+    const d = this.data, el = $('viewRot');
+    if (!d || d.error) { el.innerHTML = `<div class="card">族群輪動資料讀取失敗：${esc(d?.error || '')}</div>`; return; }
+    const v = this.view();
+    const tabs = (id, list, cur) => `<div class="tabs" id="${id}">${list.map(([k, l]) => `<button data-v="${k}" class="${String(cur) === String(k) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    el.innerHTML = `<div class="card"><div class="row spread"><div><h2>台股族群輪動</h2><div class="tiny muted">哪些族群正在轉強、哪些在退潮。依每日官方收盤計算，盤後更新。</div></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap">${tabs('rotEx', [['all', '上市＋上櫃'], ['tse', '上市'], ['otc', '上櫃']], this.ex)}${tabs('rotN', [[1, '1 日'], [5, '5 日'], [20, '20 日'], [60, '60 日']], this.n)}</div></div>
+      ${v ? `<div class="meta" style="margin-top:8px"><span>資料日 <b>${esc(v.date)}</b></span><span>動能比較日 <b>${esc(v.pastDate || DASH)}</b></span><span>大盤基準（等權）${this.n} 日 <b class="${cls(v.market)}">${sgn(v.market)}</b></span><span>族群數 <b>${v.sectors.length}</b></span><span>歷史 <b>${d.historyDays}</b> 個交易日</span></div>
+      <div class="rot-grid"><div>${this.chart(v)}</div><div>${this.detail(v)}
+        <div class="legend small" style="margin-top:10px">${Object.entries(QUAD).map(([k, [l, c]]) => `<div><span style="background:${c}"></span>${l}　${v.sectors.filter(s => s.quadrant === k).length} 個</div>`).join('')}</div></div></div>
+      <h3 style="margin-top:14px">族群排名</h3>${this.table(v)}` : '<p class="muted">這個組合的歷史資料不足。</p>'}
+      <details class="explain" style="margin-top:12px"><summary>計算方式</summary>${Object.values(d.basis || {}).map(t => `<div>${esc(t)}</div>`).join('')}</details></div>`;
+    const on = (id, fn) => { const x = $(id); if (x) x.onclick = e => { const b = e.target.closest('button'); if (b) fn(b.dataset.v); }; };
+    on('rotEx', x => { this.ex = x; this.render(); });
+    on('rotN', x => { this.n = Number(x); this.render(); });
+    el.querySelectorAll('[data-rpick]').forEach(g => g.onclick = () => { this.pick = this.pick === g.dataset.rpick ? null : g.dataset.rpick; this.render(); if (this.pick && window.innerWidth < 900) el.querySelector('.rot-detail')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+    el.querySelectorAll('[data-rsort2]').forEach(th => th.onclick = () => { const k = th.dataset.rsort2; this.sort = this.sort?.key === k ? { key: k, dir: -this.sort.dir } : { key: k, dir: k === 'rank' ? 1 : -1 }; this.render(); });
+    el.querySelectorAll('[data-rgo]').forEach(b => b.onclick = () => {
+      state.market = 'TW'; state.sector = b.dataset.rgo; state.period = b.dataset.per; state.exchange = this.ex; state.display = 'board'; state.expanded.add(b.dataset.rgo);
+      [...$('marketTabs').children].forEach(x => x.classList.toggle('on', x.dataset.m === 'TW'));
+      setView('monitor'); loadMarket(true).then(() => document.querySelector('.boards')?.scrollIntoView({ behavior: 'smooth' }));
+    });
+  },
+};
+
 const Post = {
   tab: 'ratio', exEtf: false, range: 90, totals: null, series: null, ranking: null, rq: '', risk: 'all', top: 100, sort: { key: 'ratio', dir: 1 }, adminMsg: '',
   async open() { await this.load(); this.render(); },
@@ -648,5 +732,5 @@ const Post = {
   const h = location.hash.slice(1);
   if (MARKETS[h]) { state.market = h; [...$('marketTabs').children].forEach(x => x.classList.toggle('on', x.dataset.m === h)); }
   tickClock(); loadMarket(true); loadNews(); setInterval(loadNews, 60000);
-  if (h === 'podcast' || h === 'post') setView(h);
+  if (h === 'podcast' || h === 'post' || h === 'rotation') setView(h);
 })();

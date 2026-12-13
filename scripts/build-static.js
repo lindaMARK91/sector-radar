@@ -11,6 +11,7 @@ const us = require('../sources/us');
 const ii = require('../sources/indexImpact');
 const margin = require('../sources/margin');
 const fund = require('../sources/fundamentals');
+const rotation = require('../sources/rotation');
 const podcasts = require('../sources/podcasts');
 const { toCsv } = require('../server');
 
@@ -84,6 +85,7 @@ function build() {
   write('api/margin-series.json', { series: Object.keys(margin.SERIES).map(id => margin.getSeries(id)) });
   for (const id of Object.keys(margin.SERIES)) write(`api/margin-series-${id}.csv`, toCsv(margin.getSeries(id).points, [['date', 'date'], ['value', 'value']]));
   write('api/margin-totals.csv', toCsv(margin.totalsTable(400), [['date', '日期'], ['twse', '上市融資餘額(億)'], ['tpex', '上櫃融資餘額(億)'], ['total', '合計(億)'], ['change', '較前一交易日(億)']]));
+  write('api/rotation.json', rotation.snapshot());
   { // 月營收與集保：總表＋每檔明細
     const snap = fund.snapshot();
     const rd = v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
