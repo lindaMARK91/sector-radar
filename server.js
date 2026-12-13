@@ -10,6 +10,7 @@ const ii = require('./sources/indexImpact');
 const news = require('./sources/news');
 const podcasts = require('./sources/podcasts');
 const margin = require('./sources/margin');
+const fund = require('./sources/fundamentals');
 const { insight } = require('./sources/insight');
 
 const PUBLIC = path.join(__dirname, 'public');
@@ -71,6 +72,8 @@ async function handle(req, res) {
       if (p === '/api/podcasts') return send(res, 200, podcasts.list(q.show || 'all'));
       if (p === '/api/podcasts/search') return send(res, 200, podcasts.search(q.q || '', { show: q.show || 'all', scope: q.scope || 'all' }));
       if (p.startsWith('/api/podcasts/episode/')) { const e = podcasts.get(decodeURIComponent(p.split('/').pop())); return e ? send(res, 200, e) : send(res, 404, { error: '找不到單集' }); }
+      if (p === '/api/fundamentals') return send(res, 200, fund.snapshot());
+      if (p === '/api/fundamentals/stock') return send(res, 200, fund.stockDetail(String(q.code || '')));
       if (p === '/api/margin/totals') return send(res, 200, { rows: margin.totalsTable(Number(q.n) || 10), unit: '億元', basis: '證交所「融資金額(仟元)」今日餘額＋櫃買中心「融資金(仟元)」資餘額；兩市場皆有值才合計', status: store.status('margin-totals') });
       if (p === '/api/margin/series') { const ids = Object.keys(margin.SERIES); return send(res, 200, { series: ids.map(id => margin.getSeries(id)) }); }
       if (p === '/api/margin/series.csv') { const s = margin.getSeries(q.id); return send(res, 200, toCsv(s.points, [['date', 'date'], ['value', 'value']]), MIME['.csv'], { 'Content-Disposition': `attachment; filename="${q.id}.csv"` }); }

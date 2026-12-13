@@ -131,3 +131,6 @@ tr.click{cursor:pointer}tr.click:hover{background:#f3f7fc}
 #podEpisode .explain{font-size:1rem}
 #podEpisode .it{margin:12px 0}
 @media (max-width:700px){#podEpisode .card{font-size:1.06rem}#podEpisode h2{font-size:1.35rem}}
+.revbars{display:flex;gap:3px;align-items:flex-end;height:80px;margin:8px 0 2px}.revbars>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.revbars span{width:100%;border-radius:2px 2px 0 0;background:#cbd5e1}.revbars span.pos{background:#e8a0aa}.revbars span.neg{background:#9fd3b8}.revbars i{font-style:normal;font-size:.62rem;color:var(--muted)}
+tr.on td{background:#eef4ff}
