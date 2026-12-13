@@ -65,7 +65,9 @@ function build() {
   for (const f of fs.readdirSync(PUB)) fs.copyFileSync(path.join(PUB, f), path.join(OUT, f));
   // 靜態模式旗標與相對路徑（GitHub Pages 會放在 /<repo>/ 底下）
   let html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
-  html = html.replace('href="/style.css"', 'href="style.css"').replace('<script src="/app.js"></script>', '<script>window.RADAR_STATIC=true</script><script src="radar-core.js"></script><script src="app.js"></script>');
+  // 加上版本參數，避免瀏覽器沿用舊的 app.js／style.css
+  const ver = require('crypto').createHash('sha1').update(['app.js', 'style.css', 'radar-core.js'].map(f => fs.readFileSync(path.join(PUB, f))).join('')).digest('hex').slice(0, 10);
+  html = html.replace('href="/style.css"', `href="style.css?v=${ver}"`).replace('<script src="/app.js"></script>', `<script>window.RADAR_STATIC=true</script><script src="radar-core.js?v=${ver}"></script><script src="app.js?v=${ver}"></script>`);
   write('index.html', html);
   write('.nojekyll', '');
   const sizes = {};
