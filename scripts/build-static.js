@@ -93,6 +93,7 @@ function build() {
   write('api/margin-totals.csv', toCsv(margin.totalsTable(400), [['date', '日期'], ['twse', '上市融資餘額(億)'], ['tpex', '上櫃融資餘額(億)'], ['total', '合計(億)'], ['change', '較前一交易日(億)']]));
   const rot = rotation.snapshot();
   write('api/rotation.json', rot);
+  { const u = store.get('tw/universe'); write('api/stocks.json', (u?.stocks || []).map(s => [s.code, s.name, s.industry, s.market])); } // 個股查詢的代號／名稱清單
   write('api/feed.json', feed.build({ fundamentals: { revStats: fund.revenueStats(), tdcc: fund.tdccStats() }, rotation: rot }));
   { // 月營收與集保：總表＋每檔明細
     const snap = fund.snapshot();

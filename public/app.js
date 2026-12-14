@@ -107,6 +107,7 @@ const StaticApi = {
     if (p.startsWith('/api/podcasts/episode/')) return this.get(`episodes/${p.split('/').pop()}.json`, 3600000);
     if (p === '/api/rotation') return this.get('rotation.json');
     if (p === '/api/feed') return this.get('feed.json');
+    if (p === '/api/stocks') return this.get('stocks.json', 3600000);
     if (p === '/api/fundamentals') return this.get('fundamentals.json');
     if (p === '/api/fundamentals/stock') return this.get(`fund/${q.code}.json`).catch(() => ({ revenue: null, tdcc: null }));
     if (p === '/api/margin/totals') return this.get('margin-totals.json');
@@ -151,6 +152,9 @@ function setView(v) {
   $('viewPost').classList.toggle('hidden', v !== 'post');
   $('viewRot').classList.toggle('hidden', v !== 'rotation');
   $('viewFeed').classList.toggle('hidden', v !== 'feed');
+  $('viewStock').classList.toggle('hidden', v !== 'stock');
+  $('btnStock').classList.toggle('on', v === 'stock');
+  if (v === 'stock') StockPage.open();
   $('btnFeed').classList.toggle('on', v === 'feed');
   if (v === 'feed') Feed.open();
   $('btnRot').classList.toggle('on', v === 'rotation');
@@ -159,12 +163,14 @@ function setView(v) {
   $('btnPost').classList.toggle('on', v === 'post');
   if (v === 'podcast') Podcast.open();
   if (v === 'post') Post.open();
-  history.replaceState(null, '', v === 'monitor' ? `#${state.market}` : `#${v}`);
+  history.replaceState(null, '', v === 'monitor' ? `#${state.market}` : v === 'stock' && StockPage.code ? `#stock/${StockPage.code}` : `#${v}`);
 }
 $('btnPodcast').onclick = () => setView(state.view === 'podcast' ? 'monitor' : 'podcast');
 $('btnPost').onclick = () => setView(state.view === 'post' ? 'monitor' : 'post');
 $('btnFeed').onclick = () => setView(state.view === 'feed' ? 'monitor' : 'feed');
 $('btnRot').onclick = () => setView(state.view === 'rotation' ? 'monitor' : 'rotation');
+$('btnStock').onclick = () => setView(state.view === 'stock' ? 'monitor' : 'stock');
+function openStockPage(code) { closeDrawer(); StockPage.code = code; setView('stock'); }
 $('marketTabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   state.market = b.dataset.m; state.period = 'day'; state.exchange = 'all'; state.sector = 'all'; state.sort = null; state.mode = 'live'; state.expanded.clear();
@@ -367,7 +373,7 @@ async function openStock(market, code) {
     const vol = w => w ? `${fmt(w.shares, 0)} 股<br><span class="tiny muted">量比 ${w.ratio != null ? fmt(w.ratio, 2) + ' 倍' : DASH}（${esc(w.basis)}）</span>` : DASH;
     const tvSym = market === 'TW' ? `TWSE:${code}` : market === 'JP' ? `TSE:${code}` : code;
     dr.innerHTML = `<button class="close" onclick="closeDrawer()">關閉</button>
-      <h2>${esc(s.name)} <span class="muted small">${esc(code)} · ${esc(s.symbol)}</span>${market === 'TW' ? ` <button class="fwatch ${Watch.has(code) ? 'on' : ''}" id="drWatch">${Watch.has(code) ? '★ 已追蹤' : '☆ 加入追蹤'}</button>` : ''}</h2>
+      <h2>${esc(s.name)} <span class="muted small">${esc(code)} · ${esc(s.symbol)}</span>${market === 'TW' ? ` <button class="fwatch ${Watch.has(code) ? 'on' : ''}" id="drWatch">${Watch.has(code) ? '★ 已追蹤' : '☆ 加入追蹤'}</button> <button class="fwatch" id="drFull">📊 完整財報</button>` : ''}</h2>
       <div class="quote num" style="font-size:1.5rem;font-weight:700">${fmt(q.price)} <span class="${cls(q.dayChange)}" style="font-size:1rem">${sgn(q.dayChange)}</span></div>
       <div class="tiny muted">來源行情時間 ${tFmt(q.marketTime, MARKETS[market].zone)} · ${esc(s.sources?.intraday?.source || '')} ${esc(s.sources?.intraday?.granularity || '')} · 查詢 ${ago(s.fetchedAt)}</div>
       ${s.staticSite ? `<section><h4>分時圖</h4><div id="tvMini" style="height:220px"></div><div class="tiny muted">TradingView 官方小工具；VWAP 與 5／15 分鐘量能需要即時後端，免費版顯示「—」</div></section>
@@ -384,6 +390,7 @@ async function openStock(market, code) {
       <section><h4>相關公告</h4>${s.announcements?.items?.length ? s.announcements.items.map(a => `<div class="small">${esc(a.date)}｜${esc(a.title)}</div>`).join('') + `<div class="tiny muted">${esc(s.announcements.source)}</div>` : `<div class="muted small">${DASH} ${esc(s.announcements?.note || s.announcements?.error || '近期無公告')}</div>`}</section>
       <section><h4>相關消息</h4>${s.news?.length ? s.news.map(n => `<div class="small"><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="tiny muted">${esc(n.source)} · ${new Date(n.publishedAt).toLocaleString('zh-TW', { hour12: false })}</span></div>`).join('') : `<div class="muted small">${DASH}</div>`}<div class="tiny muted">${esc(s.newsMatch)}</div></section>
       <section><a href="https://www.tradingview.com/symbols/${esc(tvSym.replace(':', '-'))}/" target="_blank" rel="noopener">在 TradingView 開啟</a></section>`;
+    const df = $('drFull'); if (df) df.onclick = () => openStockPage(code);
     const dw = $('drWatch'); if (dw) dw.onclick = () => { const on = Watch.toggle(code); dw.classList.toggle('on', on); dw.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; if (state.view === 'feed') Feed.render(); };
     if (market === 'TW') api(`/api/fundamentals/stock?code=${encodeURIComponent(code)}`).then(f => { const b = $('fundBox'); if (b) b.innerHTML = fundSection(f); }).catch(() => { const b = $('fundBox'); if (b) b.innerHTML = `<section><h4>估值、法人、月營收與集保</h4><div class="muted small">${DASH}</div></section>`; });
     if (s.staticSite) { const box = $('tvMini'); const sc = document.createElement('script'); sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js'; sc.async = true; sc.textContent = JSON.stringify({ symbol: tvSym, width: '100%', height: 220, locale: 'zh_TW', dateRange: '1D', colorTheme: 'light', isTransparent: true, autosize: true }); box.appendChild(sc); }
@@ -974,10 +981,363 @@ const Post = {
   },
 };
 
+/* ---------- 個股查詢（類財報狗）：歷史資料由瀏覽器直接向 FinMind 開放資料讀取 ---------- */
+const FINMIND = 'https://api.finmindtrade.com/api/v4/data';
+const SC = { blue: '#257de0', orange: '#f47230', aqua: '#00b894', ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2' };
+const RIVER = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1']; // 依序由低倍數到高倍數（同一色相、淺到深）
+const ymd = d => d.toISOString().slice(0, 10);
+const yearsAgo = n => { const d = new Date(); d.setFullYear(d.getFullYear() - n); return ymd(d); };
+const chartW = () => Math.round(Math.max(330, Math.min(760, (document.getElementById('sqBody')?.clientWidth || 800) - 48)));
+const yi = v => v == null ? DASH : Math.abs(v) >= 1e8 ? fmt(v / 1e8, 2) + ' 億' : fmt(v / 1e4, 0) + ' 萬';
+
+// 圖表共用：一個浮動提示框，滑過或點到有 data-tip 的元素就顯示
+const ChartTip = {
+  el: null,
+  init() {
+    if (this.el) return; this.el = document.createElement('div'); this.el.className = 'ctip'; document.body.appendChild(this.el);
+    const show = e => { const t = e.target.closest?.('[data-tip]'); if (!t) { this.el.style.display = 'none'; return; } this.el.innerHTML = t.dataset.tip; this.el.style.display = 'block'; const x = (e.touches?.[0]?.clientX ?? e.clientX), y = (e.touches?.[0]?.clientY ?? e.clientY); const w = this.el.offsetWidth; this.el.style.left = Math.min(innerWidth - w - 8, Math.max(8, x + 12)) + 'px'; this.el.style.top = (y + 16) + 'px'; };
+    document.addEventListener('mousemove', show); document.addEventListener('touchstart', show, { passive: true });
+  },
+};
+// 數值座標軸：取漂亮的刻度
+function niceTicks(lo, hi, n = 4) {
+  if (lo === hi) { hi = lo + 1; }
+  const span = hi - lo, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
+  for (let v = a; v <= b + step / 2; v += step) out.push(Math.round(v * 1e6) / 1e6);
+  return out;
+}
+// 長條圖：單一序列、正負以基準線分開；labels 是 x 軸文字，tips 是每根的提示
+function svgBars({ labels, values, tips, color = SC.blue, negColor = '#9fd3b8', height = 200, yFmt = v => fmt(v, 0), every = 1 }) {
+  const W = chartW(), H = height, L = 52, R = 8, T = 10, B = 26;
+  const vals = values.map(v => v ?? 0), lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const ticks = niceTicks(lo, hi); const y0 = ticks[0], y1 = ticks.at(-1);
+  const sy = v => T + (1 - (v - y0) / (y1 - y0 || 1)) * (H - T - B);
+  const n = values.length, bw = (W - L - R) / Math.max(1, n), gap = Math.min(2, bw * 0.2);
+  let g = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${sy(t)}" y2="${sy(t)}" stroke="${t === 0 ? SC.axis : SC.grid}"/><text x="${L - 6}" y="${sy(t) + 4}" text-anchor="end" class="ax">${yFmt(t)}</text>`).join('');
+  values.forEach((v, i) => {
+    const x = L + i * bw + gap / 2, w = Math.max(1, bw - gap);
+    if (v != null) { const ya = sy(Math.max(0, v)), yb = sy(Math.min(0, v)); const r = Math.min(4, w / 2, Math.max(0, yb - ya)); const neg = v < 0;
+      g += `<path d="${neg ? `M${x},${ya} h${w} v${yb - ya - r} a${r},${r} 0 0 1 ${-r},${r} h${-(w - 2 * r)} a${r},${r} 0 0 1 ${-r},${-r} z` : `M${x},${yb} v${-(yb - ya - r)} a${r},${r} 0 0 1 ${r},${-r} h${w - 2 * r} a${r},${r} 0 0 1 ${r},${r} v${yb - ya - r} z`}" fill="${neg ? negColor : color}"/>`; }
+    g += `<rect x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-tip="${esc(tips?.[i] || '')}"/>`;
+    if (i % every === 0 && labels[i] && (W >= 500 || n <= 14 || (labels.filter(Boolean).length <= 8) || i % 2 === 0)) g += `<text x="${L + i * bw + bw / 2}" y="${H - 8}" text-anchor="middle" class="ax">${esc(labels[i])}</text>`;
+  });
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+}
+// 折線圖：多序列（≤3），圖例＋末端標籤，十字線提示
+function svgLines({ labels, series, tipFmt, height = 220, yFmt = v => fmt(v, 0) + '%', every = 1 }) {
+  const W = chartW(), H = height, L = 52, R = 70, T = 12, B = 26;
+  const all = series.flatMap(s => s.values).filter(v => v != null); if (!all.length) return '<div class="muted small">— 沒有資料</div>';
+  const ticks = niceTicks(Math.min(0, ...all), Math.max(...all)); const y0 = ticks[0], y1 = ticks.at(-1);
+  const n = labels.length, sx = i => L + (n > 1 ? i / (n - 1) : 0.5) * (W - L - R), sy = v => T + (1 - (v - y0) / (y1 - y0 || 1)) * (H - T - B);
+  let g = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${sy(t)}" y2="${sy(t)}" stroke="${t === 0 ? SC.axis : SC.grid}"/><text x="${L - 6}" y="${sy(t) + 4}" text-anchor="end" class="ax">${yFmt(t)}</text>`).join('');
+  labels.forEach((l, i) => { if (i % every === 0) g += `<text x="${sx(i)}" y="${H - 8}" text-anchor="middle" class="ax">${esc(l)}</text>`; });
+  const ends = [];
+  for (const s of series) {
+    let d = '', pen = false;
+    s.values.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`; pen = true; });
+    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
+    const li = s.values.map((v, i) => v != null ? i : -1).filter(i => i >= 0).at(-1);
+    if (li != null) { g += `<circle cx="${sx(li)}" cy="${sy(s.values[li])}" r="4" fill="${s.color}" stroke="#fff" stroke-width="2"/>`; ends.push({ y: sy(s.values[li]), name: s.name, x: sx(li) }); }
+  }
+  ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14; // 末端標籤避免重疊
+  g += ends.map(e => `<text x="${e.x + 8}" y="${e.y + 4}" class="lbl">${esc(e.name)}</text>`).join('');
+  const cw = (W - L - R) / Math.max(1, n - 1);
+  labels.forEach((l, i) => { g += `<rect x="${sx(i) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="transparent" data-tip="${esc(tipFmt(i))}"/>`; });
+  return `<div class="clegend">${series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div><svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+}
+
+const StockPage = {
+  code: null, tab: 'rev', cache: new Map(), stocks: null, state: null,
+  async list() { if (!this.stocks) this.stocks = await api('/api/stocks').catch(() => []); return this.stocks; },
+  async open(code) {
+    ChartTip.init();
+    await this.list();
+    if (code) this.code = code;
+    this.render();
+    if (this.code) this.load(this.code);
+  },
+  resolve(q) {
+    q = String(q || '').trim(); if (!q) return null;
+    const code = q.split(/\s+/)[0];
+    const s = this.stocks || [];
+    return (s.find(x => x[0] === code) || s.find(x => x[1] === q) || s.find(x => x[1].includes(q)) || s.find(x => x[0].startsWith(code)))?.[0] || (/^\d{4,6}[A-Z]?$/.test(code) ? code : null);
+  },
+  async fm(ds, code, start) {
+    const r = await fetch(`${FINMIND}?dataset=${ds}&data_id=${encodeURIComponent(code)}&start_date=${start}`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || (j.status && j.status !== 200)) throw new Error(/limit|upper/i.test(j.msg || '') ? 'FinMind 這小時的查詢次數已用完，請一小時後再試' : `FinMind 回應錯誤（${j.msg || r.status}）`);
+    return j.data || [];
+  },
+  async load(code) {
+    this.state = { loading: true }; this.renderBody();
+    try {
+      let d = this.cache.get(code);
+      if (!d) {
+        const [fin, bs, rev, price, div, own] = await Promise.all([
+          this.fm('TaiwanStockFinancialStatements', code, '2013-01-01'),
+          this.fm('TaiwanStockBalanceSheet', code, yearsAgo(7)).catch(() => []),
+          this.fm('TaiwanStockMonthRevenue', code, yearsAgo(11)),
+          this.fm('TaiwanStockPrice', code, yearsAgo(6)),
+          this.fm('TaiwanStockDividend', code, '2008-01-01').catch(() => []),
+          api(`/api/fundamentals/stock?code=${encodeURIComponent(code)}`).catch(() => null),
+        ]);
+        d = StockData.build({ fin, bs, rev, price, div, own });
+        this.cache.set(code, d);
+      }
+      if (this.code !== code) return;
+      this.state = { data: d };
+    } catch (e) { this.state = { error: e.message || String(e) }; }
+    this.renderBody();
+  },
+  go(code) { if (!code) return; this.code = code; history.replaceState(null, '', `#stock/${code}`); this.render(); this.load(code); },
+  render() {
+    const el = $('viewStock'), s = this.stocks || [];
+    el.innerHTML = `<div class="card"><div class="row spread" style="flex-wrap:wrap;gap:8px"><h2>個股查詢</h2>
+      <form id="sqForm" class="row" style="gap:6px;flex:1;max-width:520px"><input id="sqInput" list="sqList" placeholder="輸入股票代號或公司名稱，例如 2330 或 台積電" autocomplete="off" style="flex:1"><button type="submit">查詢</button></form>
+      <datalist id="sqList">${s.map(([c, n]) => `<option value="${esc(c)} ${esc(n)}">`).join('')}</datalist></div>
+      <div class="tiny muted" style="margin-top:4px">歷史財報、月營收、股價與股利由 FinMind 開放資料提供（整理自公開資訊觀測站、證交所、櫃買中心），在你的瀏覽器直接讀取；每台裝置每小時約可查 50 檔。</div></div>
+      <div id="sqBody"></div>`;
+    $('sqForm').onsubmit = e => { e.preventDefault(); const c = this.resolve($('sqInput').value); if (!c) { $('sqInput').value = ''; $('sqInput').placeholder = '找不到，請輸入台股代號或公司名稱'; return; } $('sqInput').value = ''; this.go(c); };
+    this.renderBody();
+  },
+  renderBody() {
+    const el = $('sqBody'); if (!el) return;
+    if (!this.code) { el.innerHTML = `<div class="card muted">輸入代號或名稱開始查詢。也可以在任何個股面板按「📊 完整財報」。</div>`; return; }
+    const st = this.state || {};
+    const info = (this.stocks || []).find(x => x[0] === this.code);
+    const head = `<h2 style="margin:0">${esc(info?.[1] || this.code)} <span class="muted small">${esc(this.code)}${info ? ` · ${esc(info[2])} · ${info[3] === 'otc' ? '上櫃' : '上市'}` : ''}</span></h2>`;
+    if (st.loading) { el.innerHTML = `<div class="card">${head}<p class="muted">讀取歷史資料中…</p></div>`; return; }
+    if (st.error) { el.innerHTML = `<div class="card">${head}<p>讀取失敗：${esc(st.error)}</p><button id="sqRetry">重試</button></div>`; $('sqRetry').onclick = () => { this.cache.delete(this.code); this.load(this.code); }; return; }
+    const d = st.data; if (!d) { el.innerHTML = ''; return; }
+    const tabs = [['rev', '月營收'], ['eps', 'EPS'], ['margin', '獲利能力'], ['q', '季報'], ['y', '年報'], ['river', '本益比河流圖'], ['div', '股利']];
+    const k = d.key;
+    const kv = (l, v, sub) => `<div class="stat"><span class="small muted">${l}</span><b>${v}</b>${sub ? `<span class="tiny muted">${sub}</span>` : ''}</div>`;
+    el.innerHTML = `<div class="card"><div class="row spread" style="flex-wrap:wrap;gap:8px">${head}<div class="row" style="gap:6px">${Watch ? `<button class="fwatch ${Watch.has(this.code) ? 'on' : ''}" id="sqWatch">${Watch.has(this.code) ? '★ 已追蹤' : '☆ 加入追蹤'}</button>` : ''}<button id="sqDrawer">即時面板</button></div></div>
+      <div class="sgrid" style="margin-top:10px">
+        ${kv('收盤價', k.close != null ? fmt(k.close, 2) : DASH, k.closeDate ? `${esc(k.closeDate)}${k.chg != null ? ` <span class="${cls(k.chg)}">${sgn(k.chg)}</span>` : ''}` : '')}
+        ${kv('本益比', k.pe != null ? fmt(k.pe, 2) + ' 倍' : DASH, '收盤價 ÷ 近四季 EPS')}
+        ${kv('股價淨值比', k.pb != null ? fmt(k.pb, 2) + ' 倍' : DASH, k.nav != null ? `每股淨值 ${fmt(k.nav, 2)} 元` : '')}
+        ${kv('殖利率', k.dy != null ? fmt(k.dy, 2) + '%' : DASH, k.cash1y != null ? `近一年現金股利 ${fmt(k.cash1y, 2)} 元` : '')}
+        ${kv('近四季 EPS', k.eps4 != null ? fmt(k.eps4, 2) + ' 元' : DASH, k.eps4Prev != null ? `前一年同期 ${fmt(k.eps4Prev, 2)} 元` : '')}
+        ${kv('近四季 ROE', k.roe4 != null ? fmt(k.roe4, 1) + '%' : DASH, '近四季淨利 ÷ 平均權益')}
+        ${kv(`${k.revLabel || '最新'}營收年增`, k.revYoy != null ? `<span class="${cls(k.revYoy)}">${sgn(k.revYoy, 1)}</span>` : DASH, k.rev != null ? yi(k.rev) + '元' : '')}
+        ${kv('最新一季毛利率', k.gm != null ? fmt(k.gm, 1) + '%' : DASH, k.season || '')}
+      </div></div>
+      <div class="card"><div class="tabs" id="sqTabs">${tabs.map(([v, l]) => `<button data-v="${v}" class="${this.tab === v ? 'on' : ''}">${l}</button>`).join('')}</div>
+      <div id="sqPane" style="margin-top:12px">${this.pane(d)}</div></div>`;
+    $('sqTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; this.tab = b.dataset.v; this.renderBody(); };
+    const w = $('sqWatch'); if (w) w.onclick = () => { const on = Watch.toggle(this.code); w.classList.toggle('on', on); w.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; };
+    $('sqDrawer').onclick = () => openStock('TW', this.code);
+    el.querySelectorAll('[data-qrange]').forEach(b => b.onclick = () => { this.qRange = Number(b.dataset.qrange); this.renderBody(); });
+  },
+  pane(d) {
+    const t = this.tab;
+    const tbl = (head, rows) => `<div class="scroll"><table class="mini wide"><thead><tr>${head.map((h, i) => `<th class="${i ? '' : 'l'}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${i ? 'num' : 'l'}">${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    const p1 = v => v == null ? DASH : fmt(v, 1) + '%';
+    const pc = v => v == null ? DASH : `<span class="${cls(v)}">${sgn(v, 1)}</span>`;
+    if (t === 'rev') {
+      const m = d.months.slice(-60);
+      if (!m.length) return '<p class="muted">沒有月營收資料。</p>';
+      const every = Math.ceil(m.length / 10);
+      return `<h3>每月營收 <span class="tiny muted">近 ${m.length} 個月，單位：億元</span></h3>
+        ${svgBars({ labels: m.map(x => x.m === 1 || m.length <= 24 ? `${String(x.y).slice(2)}/${x.m}` : ''), values: m.map(x => x.rev / 1e8), tips: m.map(x => `<b>${x.y}/${String(x.m).padStart(2, '0')}</b><br>營收 ${yi(x.rev)}元<br>年增 ${sgn(x.yoy, 1)}｜月增 ${sgn(x.mom, 1)}`), yFmt: v => fmt(v, v >= 100 || v === 0 ? 0 : 1), every: 1 })}
+        <h3 style="margin-top:14px">營收年增率 <span class="tiny muted">與去年同月比較；紅色成長、綠色衰退</span></h3>
+        ${svgBars({ labels: m.map(x => x.m === 1 || m.length <= 24 ? `${String(x.y).slice(2)}/${x.m}` : ''), values: m.map(x => x.yoy), tips: m.map(x => `<b>${x.y}/${String(x.m).padStart(2, '0')}</b><br>年增 ${sgn(x.yoy, 1)}`), color: '#e8a0aa', yFmt: v => fmt(v, 0) + '%', height: 150 })}
+        ${tbl(['月份', '營收', '月增率', '年增率', '今年累計', '累計年增'], d.months.slice(-24).reverse().map(x => [`${x.y}/${String(x.m).padStart(2, '0')}`, yi(x.rev), pc(x.mom), pc(x.yoy), yi(x.cum), pc(x.cumYoy)]))}`;
+    }
+    const range = this.qRange || 20;
+    const qs = d.quarters.slice(-range);
+    const rangeBtns = `<div class="tabs" style="margin-bottom:8px">${[[12, '近 3 年'], [20, '近 5 年'], [40, '近 10 年']].map(([n, l]) => `<button data-qrange="${n}" class="${range === n ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const ql = x => `${String(x.y).slice(2)}Q${x.q}`;
+    if (t === 'eps') {
+      if (!qs.length) return '<p class="muted">沒有財報資料（ETF、新上市或金融以外的特殊格式）。</p>';
+      const ys = d.years.slice(-10);
+      return `${rangeBtns}<h3>每季 EPS <span class="tiny muted">單季，單位：元</span></h3>
+        ${svgBars({ labels: qs.map(x => x.q === 1 || qs.length <= 12 ? ql(x) : ''), values: qs.map(x => x.eps), tips: qs.map(x => `<b>${x.y} Q${x.q}</b><br>EPS ${fmt(x.eps, 2)} 元${x.epsEst ? `（估算，原始資料 ${fmt(x.epsRaw, 2)}）` : ''}${x.epsYoy != null ? `<br>年增 ${sgn(x.epsYoy, 1)}` : ''}`), yFmt: v => fmt(v, Math.abs(v) < 10 && v !== 0 ? 1 : 0) })}
+        <h3 style="margin-top:14px">年度 EPS</h3>
+        ${svgBars({ labels: ys.map(x => chartW() < 500 ? "'" + String(x.y).slice(2) : String(x.y)), values: ys.map(x => x.eps), tips: ys.map(x => `<b>${x.y} 年</b><br>EPS ${fmt(x.eps, 2)} 元${x.partial ? `（只有 ${x.n} 季）` : ''}`), height: 170, color: SC.blue, yFmt: v => fmt(v, Math.abs(v) < 10 && v !== 0 ? 1 : 0) })}
+        ${tbl(['季別', '單季 EPS', '年增率', '近四季 EPS'], qs.slice().reverse().map(x => [`${x.y} Q${x.q}`, fmt(x.eps, 2) + (x.epsEst ? ' <span class="tiny muted" title="原始資料與淨利對不上，依淨利估算">估</span>' : ''), pc(x.epsYoy), x.eps4 != null ? fmt(x.eps4, 2) : DASH]))}
+        ${qs.some(x => x.epsEst) ? '<div class="tiny muted">標「估」的第四季 EPS：原始資料和當季淨利對不上，改用「第四季淨利 × 前三季 EPS／淨利比例」估算。</div>' : ''}`;
+    }
+    if (t === 'margin') {
+      if (!qs.length) return '<p class="muted">沒有財報資料。</p>';
+      const fin = qs.every(x => x.gm == null);
+      const series = fin ? [{ name: '淨利率', color: SC.aqua, values: qs.map(x => x.nm) }] : [{ name: '毛利率', color: SC.blue, values: qs.map(x => x.gm) }, { name: '營益率', color: SC.orange, values: qs.map(x => x.om) }, { name: '淨利率', color: SC.aqua, values: qs.map(x => x.nm) }];
+      const roe = qs.map(x => x.roe4);
+      return `${rangeBtns}<h3>三率走勢 <span class="tiny muted">單季${fin ? '；金融業沒有毛利，只看淨利率' : ''}</span></h3>
+        ${svgLines({ labels: qs.map(x => x.q === 1 || qs.length <= 12 ? ql(x) : ''), series, tipFmt: i => `<b>${qs[i].y} Q${qs[i].q}</b>${series.map(s => `<br>${s.name} ${p1(s.values[i])}`).join('')}` })}
+        ${roe.some(v => v != null) ? `<h3 style="margin-top:14px">ROE（近四季）</h3>${svgLines({ labels: qs.map(x => x.q === 1 || qs.length <= 12 ? ql(x) : ''), series: [{ name: 'ROE', color: SC.blue, values: roe }], tipFmt: i => `<b>${qs[i].y} Q${qs[i].q}</b><br>ROE ${p1(roe[i])}`, height: 170 })}` : ''}
+        ${tbl(['季別', '毛利率', '營益率', '淨利率', 'ROE（近四季）', '負債比'], qs.slice().reverse().map(x => [`${x.y} Q${x.q}`, p1(x.gm), p1(x.om), p1(x.nm), p1(x.roe4), p1(x.debt)]))}`;
+    }
+    if (t === 'q' || t === 'y') {
+      const cols = t === 'q' ? d.quarters.slice(-8).reverse() : d.years.filter(x => !x.partial).slice(-6).reverse();
+      if (!cols.length) return '<p class="muted">沒有財報資料。</p>';
+      const lab = x => t === 'q' ? `${x.y} Q${x.q}` : `${x.y}`;
+      const row = (name, f, bold) => [bold ? `<b>${name}</b>` : name, ...cols.map(f)];
+      const rows = [
+        row('營業收入', x => yi(x.rev), 1), row('營業毛利', x => yi(x.gross)), row('營業利益', x => yi(x.op)), row('稅後淨利（母公司）', x => yi(x.net), 1), row('EPS（元）', x => x.eps != null ? `<b>${fmt(x.eps, 2)}</b>${x.epsEst ? ' <span class="tiny muted">估</span>' : ''}` : DASH),
+        row('毛利率', x => p1(x.gm)), row('營益率', x => p1(x.om)), row('淨利率', x => p1(x.nm)),
+        row('總資產', x => yi(x.assets), 1), row('總負債', x => yi(x.liab)), row('母公司權益', x => yi(x.equity)), row('負債比', x => p1(x.debt)), row('流動比', x => p1(x.cur)), row('每股淨值（元）', x => x.nav != null ? fmt(x.nav, 2) : DASH),
+      ];
+      return `<h3>${t === 'q' ? '季報（單季）' : '年報（全年）'} <span class="tiny muted">金額單位：元（億、萬）；資產負債為期末數</span></h3>${tbl([t === 'q' ? '項目＼季別' : '項目＼年度', ...cols.map(lab)], rows)}
+        <div class="tiny muted" style="margin-top:6px">${t === 'q' ? '第四季為全年減前三季。' : '只列四季都有資料的完整年度。'}金融業沒有毛利與營業利益，相關欄位顯示「—」。</div>`;
+    }
+    if (t === 'river') return this.river(d);
+    if (t === 'div') {
+      const ys = d.dividends.slice(-12).reverse();
+      if (!ys.length) return '<p class="muted">沒有股利紀錄。</p>';
+      return `<h3>歷年股利 <span class="tiny muted">依股利所屬年度合計；殖利率＝現金股利 ÷ 該年平均股價</span></h3>
+        ${svgBars({ labels: ys.slice().reverse().map(x => chartW() < 500 ? "'" + String(x.y).slice(2) : String(x.y)), values: ys.slice().reverse().map(x => x.cash), tips: ys.slice().reverse().map(x => `<b>${x.y} 年度</b><br>現金 ${fmt(x.cash, 2)} 元${x.stock ? `<br>股票 ${fmt(x.stock, 2)} 元` : ''}`), height: 170, yFmt: v => fmt(v, v === 0 ? 0 : 1) })}
+        ${tbl(['股利所屬年度', '現金股利', '股票股利', '合計', '平均殖利率', '除息日'], ys.map(x => [String(x.y) + (x.parts > 1 ? ` <span class="tiny muted">（${x.parts} 次）</span>` : ''), fmt(x.cash, 2), x.stock ? fmt(x.stock, 2) : DASH, fmt(x.cash + x.stock, 2), x.yield != null ? fmt(x.yield, 2) + '%' : DASH, esc(x.exDates.join('、') || DASH)]))}`;
+    }
+    return '';
+  },
+  river(d) {
+    const r = d.river;
+    if (!r) return '<p class="muted">股價或財報資料不足，無法畫本益比河流圖。</p>';
+    if (!r.ok) return `<p class="muted">${esc(r.reason)}</p>`;
+    const W = chartW(), H = W < 500 ? 260 : 320, L = 46, R = 56, T = 12, B = 26;
+    const pts = r.points, n = pts.length;
+    const maxV = Math.max(...pts.map(p => Math.max(p.close, p.bands.at(-1) || 0))), ticks = niceTicks(0, maxV); const y1 = ticks.at(-1);
+    const sx = i => L + (i / (n - 1)) * (W - L - R), sy = v => T + (1 - v / y1) * (H - T - B);
+    let g = ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${sy(t)}" y2="${sy(t)}" stroke="${SC.grid}"/><text x="${L - 6}" y="${sy(t) + 4}" text-anchor="end" class="ax">${fmt(t, 0)}</text>`).join('');
+    // 帶狀：相鄰兩條倍數線之間填色（低倍數淺、高倍數深）
+    for (let b = 0; b < r.multiples.length - 1; b++) {
+      const top = pts.map((p, i) => `${sx(i).toFixed(1)},${sy(p.bands[b + 1]).toFixed(1)}`), bot = pts.map((p, i) => `${sx(i).toFixed(1)},${sy(p.bands[b]).toFixed(1)}`).reverse();
+      g += `<polygon points="${top.concat(bot).join(' ')}" fill="${RIVER[b]}" stroke="#fff" stroke-width="1"/>`;
+    }
+    r.multiples.forEach((m, b) => { const y = sy(pts[n - 1].bands[b]); g += `<text x="${W - R + 6}" y="${y + 4}" class="lbl">${m} 倍</text>`; });
+    g += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(p.close).toFixed(1)}`).join('')}" fill="none" stroke="${SC.ink}" stroke-width="2"/>`;
+    g += `<circle cx="${sx(n - 1)}" cy="${sy(pts[n - 1].close)}" r="4" fill="${SC.ink}" stroke="#fff" stroke-width="2"/>`;
+    let lastY = '';
+    pts.forEach((p, i) => { const y = p.date.slice(0, 4); if (y !== lastY && p.date.slice(5, 7) <= '01') { g += `<text x="${sx(i)}" y="${H - 8}" text-anchor="middle" class="ax">${W < 500 ? "'" + y.slice(2) : y}</text>`; } lastY = y; });
+    const cw = (W - L - R) / (n - 1);
+    pts.forEach((p, i) => { g += `<rect x="${sx(i) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="transparent" data-tip="${esc(`<b>${p.date}</b><br>收盤 ${fmt(p.close, 2)} 元<br>近四季 EPS ${fmt(p.eps4, 2)} 元<br>本益比 ${fmt(p.close / p.eps4, 1)} 倍<br>${r.multiples.map((m, b) => `${m} 倍：${fmt(p.bands[b], 1)}`).reverse().join('<br>')}`)}"/>`; });
+    const cur = pts[n - 1], pe = cur.close / cur.eps4;
+    const pos = r.multiples.findIndex(m => pe < m);
+    return `<h3>本益比河流圖 <span class="tiny muted">每週收盤價（黑線）對照「近四季 EPS × 倍數」的價格帶</span></h3>
+      <div class="clegend"><span><i style="background:${SC.ink}"></i>收盤價</span>${r.multiples.slice(0, -1).map((m, b) => `<span><i style="background:${RIVER[b]}"></i>${m}–${r.multiples[b + 1]} 倍</span>`).join('')}</div>
+      <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>
+      <p class="small">目前本益比 <b>${fmt(pe, 1)} 倍</b>（收盤 ${fmt(cur.close, 2)} 元 ÷ 近四季 EPS ${fmt(cur.eps4, 2)} 元），${pos === -1 ? `高於最上緣 ${r.multiples.at(-1)} 倍` : pos === 0 ? `低於最下緣 ${r.multiples[0]} 倍` : `位於 ${r.multiples[pos - 1]}–${r.multiples[pos]} 倍之間`}。過去 ${r.years} 年本益比區間 ${fmt(r.peMin, 1)}–${fmt(r.peMax, 1)} 倍，中位數 ${fmt(r.peMed, 1)} 倍。</p>
+      <div class="tiny muted">倍數依這檔股票過去的本益比分布（第 5 到第 95 百分位）自動決定。近四季 EPS 依財報法定公布期限換算：第一到三季在季底後 45 天、第四季在隔年 3 月底後才計入。近四季虧損的期間不畫。</div>`;
+  },
+};
+
+// 把 FinMind 原始資料整理成畫面要用的季、年、月與河流圖
+const StockData = {
+  pivot(rows) { // [{date,type,value}] -> Map(date -> {type: value})
+    const m = new Map();
+    for (const r of rows) { if (!m.has(r.date)) m.set(r.date, {}); m.get(r.date)[r.type] = r.value; }
+    return m;
+  },
+  build({ fin, bs, rev, price, div, own }) {
+    const fm = this.pivot(fin), bm = this.pivot(bs.filter(x => !String(x.type).endsWith('_per')));
+    const pct = (a, b) => (a != null && b ? (a / b) * 100 : null);
+    // 季
+    const quarters = [...fm.keys()].sort().map(date => {
+      const f = fm.get(date), b = bm.get(date) || {};
+      const y = Number(date.slice(0, 4)), q = Math.ceil(Number(date.slice(5, 7)) / 3);
+      const rev = f.Revenue ?? null, gross = f.GrossProfit ?? null, op = f.OperatingIncome ?? null;
+      const net = f.EquityAttributableToOwnersOfParent ?? f.IncomeAfterTaxes ?? f.IncomeAfterTax ?? null;
+      const equity = b.EquityAttributableToOwnersOfParent ?? b.Equity ?? null;
+      return { date, y, q, rev, gross, op, net, eps: f.EPS ?? null, gm: gross != null ? pct(gross, rev) : null, om: gross != null && op != null ? pct(op, rev) : null, nm: pct(net, rev),
+        assets: b.TotalAssets ?? null, liab: b.Liabilities ?? null, equity, debt: pct(b.Liabilities, b.TotalAssets), cur: pct(b.CurrentAssets, b.CurrentLiabilities),
+        nav: equity != null && b.OrdinaryShare ? equity / (b.OrdinaryShare / 10) : null };
+    }).filter(x => x.eps != null || x.rev != null);
+    // 第四季 EPS 是全年減前三季推算，少數公司的原始資料算錯（例如和淨利完全對不上）；
+    // 與「第四季淨利 × 前三季 EPS／淨利比例」差距超過 30% 時改用估算值並標註
+    for (const x of quarters) {
+      if (x.q !== 4 || x.eps == null || x.net == null) continue;
+      const q123 = [1, 2, 3].map(q => quarters.find(p => p.y === x.y && p.q === q));
+      if (q123.some(p => p?.eps == null || p?.net == null)) continue;
+      const ne = q123.reduce((a, p) => a + p.net, 0), ee = q123.reduce((a, p) => a + p.eps, 0);
+      if (!ne || Math.sign(ne) !== Math.sign(ee)) continue;
+      const est = x.net * ee / ne;
+      if (Math.abs(x.eps - est) > Math.max(0.3 * Math.abs(est), 0.05)) { x.epsRaw = x.eps; x.eps = Math.round(est * 100) / 100; x.epsEst = true; }
+    }
+    quarters.forEach((x, i) => {
+      const prev4 = quarters.slice(Math.max(0, i - 3), i + 1);
+      x.eps4 = prev4.length === 4 && prev4.every(p => p.eps != null) ? prev4.reduce((a, p) => a + p.eps, 0) : null;
+      const ly = quarters.find(p => p.y === x.y - 1 && p.q === x.q);
+      x.epsYoy = ly && ly.eps && x.eps != null && ly.eps > 0 ? (x.eps / ly.eps - 1) * 100 : null;
+      const e0 = quarters[i - 4]?.equity;
+      const net4 = prev4.length === 4 && prev4.every(p => p.net != null) ? prev4.reduce((a, p) => a + p.net, 0) : null;
+      x.roe4 = net4 != null && x.equity ? (net4 / ((x.equity + (e0 ?? x.equity)) / 2)) * 100 : null;
+    });
+    // 年：四季加總，資產負債取第四季
+    const byY = new Map(); for (const x of quarters) { if (!byY.has(x.y)) byY.set(x.y, []); byY.get(x.y).push(x); }
+    const sum = (a, k) => a.every(x => x[k] != null) ? a.reduce((s, x) => s + x[k], 0) : null;
+    const years = [...byY.entries()].map(([y, a]) => {
+      const q4 = a.find(x => x.q === 4) || a.at(-1);
+      const r = sum(a, 'rev'), g = sum(a, 'gross'), o = sum(a, 'op'), n = sum(a, 'net');
+      return { y, n: a.length, partial: a.length < 4, rev: r, gross: g, op: o, net: n, eps: sum(a, 'eps'), gm: g != null ? pct(g, r) : null, om: g != null && o != null ? pct(o, r) : null, nm: pct(n, r), assets: q4.assets, liab: q4.liab, equity: q4.equity, debt: q4.debt, cur: q4.cur, nav: q4.nav };
+    });
+    // 月營收
+    const mm = rev.map(x => ({ y: x.revenue_year, m: x.revenue_month, rev: x.revenue })).sort((a, b) => a.y - b.y || a.m - b.m);
+    const key = (y, m) => y * 100 + m; const map = new Map(mm.map(x => [key(x.y, x.m), x]));
+    mm.forEach(x => {
+      const ly = map.get(key(x.y - 1, x.m)), pm = map.get(x.m === 1 ? key(x.y - 1, 12) : key(x.y, x.m - 1));
+      x.yoy = ly?.rev ? (x.rev / ly.rev - 1) * 100 : null; x.mom = pm?.rev ? (x.rev / pm.rev - 1) * 100 : null;
+      let c = 0, cl = 0, ok = true; for (let k = 1; k <= x.m; k++) { const a = map.get(key(x.y, k)), b = map.get(key(x.y - 1, k)); c += a?.rev || 0; if (!b) ok = false; else cl += b.rev; }
+      x.cum = c; x.cumYoy = ok && cl ? (c / cl - 1) * 100 : null;
+    });
+    // 每週收盤
+    const weeks = []; let wk = null;
+    for (const p of price) { if (!p.close) continue; const d = new Date(p.date + 'T00:00:00Z'); const k = Math.floor((d.getTime() / 86400000 + 3) / 7); if (k !== wk) { weeks.push({ date: p.date, close: p.close }); wk = k; } else { weeks[weeks.length - 1] = { date: p.date, close: p.close }; } }
+    const lastP = price.at(-1), prevP = price.at(-2);
+    // 股利：依所屬年度（民國年）合計
+    const dv = new Map();
+    for (const x of div) {
+      const m = String(x.year || '').match(/(\d+)/); if (!m) continue; const y = Number(m[1]) + 1911;
+      const cash = (x.CashEarningsDistribution || 0) + (x.CashStatutorySurplus || 0), stock = (x.StockEarningsDistribution || 0) + (x.StockStatutorySurplus || 0);
+      if (!cash && !stock) continue;
+      const o = dv.get(y) || { y, cash: 0, stock: 0, parts: 0, exDates: [] }; o.cash += cash; o.stock += stock; o.parts++; if (x.CashExDividendTradingDate) o.exDates.push(x.CashExDividendTradingDate); dv.set(y, o);
+    }
+    const avgPrice = y => { const a = price.filter(p => p.date.startsWith(String(y + 1)) && p.close); return a.length ? a.reduce((s, p) => s + p.close, 0) / a.length : null; }; // 股利多在隔年發放，用發放年平均價
+    const dividends = [...dv.values()].sort((a, b) => a.y - b.y).map(o => { const ap = avgPrice(o.y); return { ...o, cash: Math.round(o.cash * 1e4) / 1e4, stock: Math.round(o.stock * 1e4) / 1e4, yield: ap ? (o.cash / ap) * 100 : null }; });
+    const lastQ = quarters.at(-1), lastM = mm.at(-1);
+    const today = ymd(new Date()), yearAgo = ymd(new Date(Date.now() - 365 * 86400000));
+    const cash1y = div.filter(x => (x.CashExDividendTradingDate || '') > yearAgo && (x.CashExDividendTradingDate || '') <= today).reduce((s, x) => s + (x.CashEarningsDistribution || 0) + (x.CashStatutorySurplus || 0), 0);
+    const v = own?.val;
+    const eps4Now = this.eps4At(quarters, today);
+    return {
+      quarters, years, months: mm, dividends, river: this.river(weeks, quarters),
+      key: { close: lastP?.close ?? null, closeDate: lastP?.date || null, chg: lastP && prevP?.close ? (lastP.close / prevP.close - 1) * 100 : null,
+        pe: v?.pe?.v ?? (eps4Now > 0 && lastP ? lastP.close / eps4Now : null), pb: v?.pb?.v ?? (lastQ?.nav && lastP ? lastP.close / lastQ.nav : null), dy: v?.dy?.v ?? (cash1y && lastP ? cash1y / lastP.close * 100 : null), nav: lastQ?.nav ?? null, cash1y: cash1y || null,
+        eps4: lastQ?.eps4 ?? null, eps4Prev: quarters.find(p => p.y === (lastQ?.y ?? 0) - 1 && p.q === lastQ?.q)?.eps4 ?? null, roe4: lastQ?.roe4 ?? null, gm: lastQ?.gm ?? null, season: lastQ ? `${lastQ.y} Q${lastQ.q}` : '',
+        rev: lastM?.rev ?? null, revYoy: lastM?.yoy ?? null, revLabel: lastM ? `${lastM.m} 月` : '' },
+    };
+  },
+  // 某日能看到的近四季 EPS：季報依法定期限公布（Q1 5/15、Q2 8/14、Q3 11/14、Q4 隔年 3/31）
+  avail(q) { return q.q === 4 ? `${q.y + 1}-03-31` : `${q.y}-${['05-15', '08-14', '11-14'][q.q - 1]}`; },
+  eps4At(quarters, date) {
+    const seen = quarters.filter(q => q.eps != null && this.avail(q) <= date);
+    const last4 = seen.slice(-4);
+    if (last4.length < 4) return null;
+    const [a] = last4; const z = last4[3]; if ((z.y * 4 + z.q) - (a.y * 4 + a.q) !== 3) return null; // 必須是連續四季
+    return last4.reduce((s, q) => s + q.eps, 0);
+  },
+  river(weeks, quarters) {
+    if (weeks.length < 30 || quarters.length < 4) return null;
+    const pts = weeks.map(w => ({ ...w, eps4: this.eps4At(quarters, w.date) })).filter(p => p.eps4 != null && p.eps4 > 0);
+    if (pts.length < 26) return { ok: false, reason: '近幾年多數期間近四季 EPS 為虧損或資料不足，本益比沒有意義，所以不畫河流圖。' };
+    const pes = pts.map(p => p.close / p.eps4).sort((a, b) => a - b);
+    const q = f => pes[Math.min(pes.length - 1, Math.max(0, Math.round(f * (pes.length - 1))))];
+    let lo = q(0.05), hi = q(0.95);
+    const step = Math.max(1, Math.ceil((hi - lo) / 5));
+    let start = Math.max(1, Math.floor(lo));
+    const multiples = Array.from({ length: 6 }, (_, i) => start + i * step);
+    for (const p of pts) p.bands = multiples.map(m => m * p.eps4);
+    return { ok: true, points: pts, multiples, peMin: pes[0], peMax: pes.at(-1), peMed: pes[Math.floor(pes.length / 2)], years: Math.max(1, Math.round((Date.parse(pts.at(-1).date) - Date.parse(pts[0].date)) / 31557600000)) };
+  },
+};
+
 /* ---------- 啟動 ---------- */
 (function init() {
   const h = location.hash.slice(1);
   if (MARKETS[h]) { state.market = h; [...$('marketTabs').children].forEach(x => x.classList.toggle('on', x.dataset.m === h)); }
   tickClock(); loadMarket(true); loadNews(); setInterval(loadNews, 60000);
-  if (['podcast', 'post', 'rotation', 'feed'].includes(h)) setView(h);
+  if (['podcast', 'post', 'rotation', 'feed', 'stock'].includes(h)) setView(h);
+  else if (h.startsWith('stock/')) { StockPage.code = decodeURIComponent(h.split('/')[1] || '') || null; setView('stock'); }
 })();

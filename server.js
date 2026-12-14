@@ -75,6 +75,7 @@ async function handle(req, res) {
       if (p === '/api/podcasts/search') return send(res, 200, podcasts.search(q.q || '', { show: q.show || 'all', scope: q.scope || 'all' }));
       if (p.startsWith('/api/podcasts/episode/')) { const e = podcasts.get(decodeURIComponent(p.split('/').pop())); return e ? send(res, 200, e) : send(res, 404, { error: '找不到單集' }); }
       if (p === '/api/rotation') return send(res, 200, rotation.snapshot());
+      if (p === '/api/stocks') return send(res, 200, (store.get('tw/universe')?.stocks || []).map(s => [s.code, s.name, s.industry, s.market]));
       if (p === '/api/feed') return send(res, 200, feed.build({ fundamentals: { revStats: fund.revenueStats(), tdcc: fund.tdccStats() }, rotation: rotation.snapshot() }));
       if (p === '/api/fundamentals') return send(res, 200, fund.snapshot());
       if (p === '/api/fundamentals/stock') return send(res, 200, { ...fund.stockDetail(String(q.code || '')), fin: feed.finFor(String(q.code || '')) });

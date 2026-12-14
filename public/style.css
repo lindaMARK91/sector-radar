@@ -170,3 +170,17 @@ table.mini{width:100%;border-collapse:collapse;font-size:.9rem}table.mini th,tab
 /* 分頁按鈕在窄螢幕換行，不要把字擠成直排 */
 .tabs{flex-wrap:wrap;max-width:100%}.tabs button{white-space:nowrap}
 @media (max-width:600px){#fSearch,#fq,#rq{width:100%}}
+/* 個股查詢 */
+.entries .stock{background:#f5f3ff;border-color:#d4ccf7;color:#5b21b6}
+.sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}@media (max-width:700px){.sgrid{grid-template-columns:repeat(2,1fr)}}.sgrid .stat{display:flex;flex-direction:column;gap:2px}.sgrid .stat b{font-size:1.2rem}
+svg.chart{width:100%;height:auto;display:block;margin:6px 0}svg.chart .ax{font-size:11px;fill:#666}svg.chart .lbl{font-size:12px;fill:#191919}
+.clegend{display:flex;gap:14px;flex-wrap:wrap;font-size:.82rem;color:#666;margin:4px 0}.clegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.ctip{position:fixed;z-index:100;display:none;pointer-events:none;background:#fff;border:1px solid var(--border);border-radius:8px;padding:6px 9px;font-size:.82rem;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.12);max-width:260px}
+table.mini.wide th,table.mini.wide td{white-space:nowrap}
+#viewStock .card{margin-bottom:12px}
+/* 手機：入口按鈕放到時鐘下方獨立一列，避免五個按鈕擠成直排 */
+@media (max-width:640px){
+  header.top{grid-template-columns:1fr;grid-template-areas:"clock" "entries" "brand"}
+  .entries{flex-wrap:wrap;gap:6px}.entries button{white-space:nowrap;padding:5px 9px;font-size:.82rem}
+  #sqForm{max-width:none!important;flex-basis:100%}
+}
