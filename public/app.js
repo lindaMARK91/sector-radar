@@ -599,6 +599,21 @@ const Watch = {
   toggle(c) { const l = this.list(); const i = l.indexOf(c); if (i >= 0) l.splice(i, 1); else l.unshift(c); localStorage.setItem(this.key, JSON.stringify(l.slice(0, 200))); return i < 0; },
 };
 
+/* 搜尋框即時篩選：只更新結果區、不重建輸入框（重建會讓注音等輸入法把字重複打進去），組字中不更新 */
+function liveInput(input, onChange) {
+  if (!input) return;
+  let timer = null, composing = false;
+  const fire = () => { clearTimeout(timer); timer = setTimeout(() => onChange(input.value.trim()), 150); };
+  input.addEventListener('compositionstart', () => { composing = true; });
+  input.addEventListener('compositionend', () => { composing = false; fire(); });
+  input.addEventListener('input', e => { if (composing || e.isComposing) return; fire(); });
+}
+// 用同一個模板重算，只換掉指定 id 的區塊
+function swapParts(html, ids) {
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  for (const id of ids) { const cur = $(id), next = tmp.querySelector('#' + id); if (cur && next) cur.replaceWith(next); }
+}
+
 /* ---------- 個股動態 ---------- */
 const FEED_KIND = { ann: ['重大訊息', '#b45309'], rev: ['月營收', '#1d4ed8'], fin: ['財報', '#7c3aed'], div: ['股利', '#a16207'], chip: ['籌碼', '#0f766e'], tech: ['技術面', '#be123c'], sector: ['族群', '#15803d'], news: ['新聞', '#475569'] };
 const Feed = {
@@ -638,11 +653,7 @@ const Feed = {
     const w = Watch.list();
     let ev = this.events();
     const counts = {}; for (const e of ev) counts[e.k] = (counts[e.k] || 0) + 1;
-    if (this.kind !== 'all') ev = ev.filter(e => e.k === this.kind);
-    if (this.q) ev = ev.filter(e => (e.c || '').includes(this.q) || (e.c && this.name(e.c).includes(this.q)) || e.h.includes(this.q));
-    const total = ev.length; ev = ev.slice(0, this.shown);
-    let last = '', html = '';
-    ev.forEach((e, i) => { if (e.d !== last) { last = e.d; const wd = '日一二三四五六'[new Date(e.d + 'T00:00:00+08:00').getDay()]; html += `<h4 class="fdate">${esc(e.d.slice(5).replace('-', '/'))}（${wd}）</h4>`; } html += this.card(e, i); });
+    const listPart = this.listHtml(ev, w);
     const opts = Object.entries(d.names).map(([c, [n]]) => `<option value="${esc(c)} ${esc(n)}">`).join('');
     el.innerHTML = `<div class="feed-layout"><aside class="card feed-side"><h3>追蹤清單 <span class="tiny muted">${w.length} 檔</span></h3>
         <form id="fAdd" class="row" style="gap:6px"><input id="fAddQ" list="fNames" placeholder="輸入代號或名稱" autocomplete="off"><button type="submit">加入</button></form><datalist id="fNames">${opts}</datalist>
@@ -651,18 +662,35 @@ const Feed = {
       <div class="card"><div class="row spread" style="flex-wrap:wrap;gap:8px"><div><h2>個股動態</h2><div class="tiny muted">${esc(d.from)} 至 ${esc(d.to)} · 更新 ${tFmt(d.generatedAt, 'Asia/Taipei')}</div></div>
         <div class="tabs" id="fTab"><button data-v="watch" class="${this.tab === 'watch' ? 'on' : ''}">追蹤清單</button><button data-v="all" class="${this.tab === 'all' ? 'on' : ''}">全市場精選</button></div></div>
         <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><div class="tabs" id="fKind"><button data-v="all" class="${this.kind === 'all' ? 'on' : ''}">全部</button>${Object.entries(FEED_KIND).filter(([k]) => counts[k]).map(([k, [l]]) => `<button data-v="${k}" class="${this.kind === k ? 'on' : ''}">${l} ${counts[k]}</button>`).join('')}</div><input id="fSearch" placeholder="搜尋股票或關鍵字" value="${esc(this.q)}"></div>
-        <div class="flist">${html || `<p class="muted" style="margin-top:16px">${this.tab === 'watch' && !w.length ? '先在左邊加入想追蹤的股票，這裡就會列出它們的重大訊息、月營收、財報、籌碼、技術面與相關新聞。' : '沒有符合條件的動態。'}</p>`}</div>
-        ${total > ev.length ? `<button id="fMore" class="more">顯示更多（還有 ${total - ev.length} 則）</button>` : ''}
+        ${listPart}
         <div class="tiny muted" style="margin-top:10px">${esc(d.basis)}${this.tab === 'all' ? ' 全市場精選只列重大訊息、創新高或大幅變動的月營收、財報、籌碼、技術面與族群事件。' : ''}</div></div></div>`;
     const on = (id, fn) => { const x = $(id); if (x) x.onclick = e => { const b = e.target.closest('button'); if (b) fn(b.dataset.v); }; };
     on('fTab', x => { this.tab = x; this.shown = 80; this.unfold.clear(); this.render(); });
     on('fKind', x => { this.kind = x; this.shown = 80; this.unfold.clear(); this.render(); });
-    const fs = $('fSearch'); fs.oninput = () => { this.q = fs.value.trim(); const pos = fs.selectionStart; this.render(); const n = $('fSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+    liveInput($('fSearch'), q => { this.q = q; this.shown = 80; this.unfold.clear(); this.renderList(); });
     $('fAdd').onsubmit = e => { e.preventDefault(); const v = $('fAddQ').value.trim(); const code = v.split(/\s+/)[0]; const hit = d.names[code] ? code : Object.keys(d.names).find(c => d.names[c][0] === v); if (!hit) { $('fAddQ').value = ''; $('fAddQ').placeholder = '找不到，請輸入台股代號或名稱'; return; } if (!Watch.has(hit)) Watch.toggle(hit); this.render(); };
-    el.querySelectorAll('[data-fwatch]').forEach(b => b.onclick = e => { e.preventDefault(); Watch.toggle(b.dataset.fwatch); this.render(); });
-    el.querySelectorAll('[data-fstock]').forEach(a => a.onclick = e => { e.preventDefault(); openStock('TW', a.dataset.fstock); });
-    el.querySelectorAll('[data-fopen]').forEach(b => b.onclick = () => { const i = Number(b.dataset.fopen); this.unfold.has(i) ? this.unfold.delete(i) : this.unfold.add(i); this.render(); });
-    const more = $('fMore'); if (more) more.onclick = () => { this.shown += 80; this.render(); };
+    this.bindList(el);
+  },
+  // 動態清單（搜尋時只重畫這一塊）
+  listHtml(ev, w) {
+    if (this.kind !== 'all') ev = ev.filter(e => e.k === this.kind);
+    if (this.q) ev = ev.filter(e => (e.c || '').includes(this.q) || (e.c && this.name(e.c).includes(this.q)) || e.h.includes(this.q));
+    const total = ev.length; ev = ev.slice(0, this.shown);
+    let last = '', html = '';
+    ev.forEach((e, i) => { if (e.d !== last) { last = e.d; const wd = '日一二三四五六'[new Date(e.d + 'T00:00:00+08:00').getDay()]; html += `<h4 class="fdate">${esc(e.d.slice(5).replace('-', '/'))}（${wd}）</h4>`; } html += this.card(e, i); });
+    return `<div id="fListWrap"><div class="flist">${html || `<p class="muted" style="margin-top:16px">${this.tab === 'watch' && !w.length ? '先在左邊加入想追蹤的股票，這裡就會列出它們的重大訊息、月營收、財報、籌碼、技術面與相關新聞。' : '沒有符合條件的動態。'}</p>`}</div>
+        ${total > ev.length ? `<button id="fMore" class="more">顯示更多（還有 ${total - ev.length} 則）</button>` : ''}</div>`;
+  },
+  renderList() {
+    const wrap = $('fListWrap'); if (!wrap) return this.render();
+    const tmp = document.createElement('div'); tmp.innerHTML = this.listHtml(this.events(), Watch.list());
+    const next = tmp.firstElementChild; wrap.replaceWith(next); this.bindList(next);
+  },
+  bindList(root) {
+    root.querySelectorAll('[data-fwatch]').forEach(b => b.onclick = e => { e.preventDefault(); Watch.toggle(b.dataset.fwatch); this.render(); });
+    root.querySelectorAll('[data-fstock]').forEach(a => a.onclick = e => { e.preventDefault(); openStock('TW', a.dataset.fstock); });
+    root.querySelectorAll('[data-fopen]').forEach(b => b.onclick = () => { const i = Number(b.dataset.fopen); this.unfold.has(i) ? this.unfold.delete(i) : this.unfold.add(i); this.renderList(); });
+    const more = root.querySelector('#fMore'); if (more) more.onclick = () => { this.shown += 80; this.renderList(); };
   },
 };
 
@@ -792,7 +820,7 @@ const Post = {
       <div class="row"><input type="search" id="rq" placeholder="代號／名稱" value="${esc(this.rq)}">
         <div class="tabs" id="top">${[20, 50, 100].map(n => `<button data-v="${n}" class="${this.top === n ? 'on' : ''}">前 ${n}</button>`).join('')}</div>
         <div class="tabs" id="risk">${[['all', '全部'], ['lt130', '<130%'], ['mid', '130%–150%'], ['gt150', '>150%']].map(([v, l]) => `<button data-v="${v}" class="${this.risk === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
-      <div class="scroll" style="margin-top:8px"><table><thead><tr>${th('rank', '名次', 1)}${th('code', '代號', 1)}${th('name', '名稱', 1)}${th('ratio', '維持率')}${th('close', '收盤價')}${th('cost', '推估成本')}${th('balance', '融資餘額（張）')}${th('change1', '單日增減')}${th('change20', '近 20 日增減')}${th('industry', '產業', 1)}</tr></thead>
+      <div class="scroll" id="rqRows" style="margin-top:8px"><table><thead><tr>${th('rank', '名次', 1)}${th('code', '代號', 1)}${th('name', '名稱', 1)}${th('ratio', '維持率')}${th('close', '收盤價')}${th('cost', '推估成本')}${th('balance', '融資餘額（張）')}${th('change1', '單日增減')}${th('change20', '近 20 日增減')}${th('industry', '產業', 1)}</tr></thead>
       <tbody>${rows.map(x => `<tr><td class="l">${x.rank}</td><td class="l"><a href="#" data-stock="${esc(x.code)}">${esc(x.code)}</a></td><td class="l">${esc(x.name)}</td><td class="num ${x.ratio < 130 ? 'up' : ''}"><b>${fmt(x.ratio, 1)}%</b></td><td class="num">${fmt(x.close, 2)}</td><td class="num">${fmt(x.cost, 2)}</td><td class="num">${fmt(x.balance, 0)}</td><td class="num ${cls(x.change1)}">${sgn(x.change1, 0, '')}</td><td class="num ${cls(x.change20)}">${sgn(x.change20, 0, '')}</td><td class="l small">${esc(x.industry)}</td></tr>`).join('') || `<tr><td colspan="10" class="l muted">${DASH} 目前沒有排行資料</td></tr>`}</tbody></table></div>
       <div class="explain">${esc(r.note || '')}。推估成本以近 60 個交易日融資餘額變化推算：增加日以當日收盤新增一批，下跌日的減少先扣成本最高的批次（模擬追繳），其他減少按比例；融資成數上市 6 成、上櫃 5 成。ToAlpha 僅作功能參考，未使用其資料。</div>
       ${(r.log || []).length ? `<details style="margin-top:8px"><summary class="small">更新紀錄</summary>${r.log.map(l => `<div class="tiny">${tFmt(l.at, 'Asia/Taipei')} · ${esc(l.source)} · ${l.ok === false ? `<span class="badge err">失敗</span> ${esc((l.errors || []).join('；'))}` : `資料日 ${esc(l.date)} · ${l.count} 筆 · <130% ${l.below130} 檔`}</div>`).join('')}</details>` : ''}
@@ -897,8 +925,8 @@ const Post = {
       <h3>族群彙總 <span class="tiny muted">點族群可篩選下方個股${fs.sector ? `（目前：${esc(fs.sector)}，再點一次取消）` : ''}</span></h3>
       <div class="scroll" style="max-height:340px">${secTable}</div>
       <h3 style="margin-top:14px">個股</h3>
-      <div class="row" style="flex-wrap:wrap;gap:8px"><input id="fq" placeholder="代號／名稱" value="${esc(fs.q || '')}"><div class="tabs" id="fFilter">${c.filters.map(([v, l]) => `<button data-v="${v}" class="${fs.filter === v ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tabs" id="fTop">${[20, 50, 100, 300].map(n => `<button data-v="${n}" class="${fs.top === n ? 'on' : ''}">前 ${n}</button>`).join('')}</div><span class="tiny muted">顯示 ${rows.length} / ${total} 檔</span></div>
-      <div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">#</th>${cols}</tr></thead><tbody>${rows.map((r, i) => `<tr><td class="l muted">${i + 1}</td><td class="l"><a href="#" data-stock="${esc(r.code)}">${esc(r.code)}</a></td><td class="l">${esc(r.name)}</td><td class="l small">${esc(r.sector)}</td>${c.cells(r)}</tr>`).join('') || '<tr><td colspan="13" class="l muted">沒有符合條件的個股</td></tr>'}</tbody></table></div>`;
+      <div class="row" style="flex-wrap:wrap;gap:8px"><input id="fq" placeholder="代號／名稱" value="${esc(fs.q || '')}"><div class="tabs" id="fFilter">${c.filters.map(([v, l]) => `<button data-v="${v}" class="${fs.filter === v ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tabs" id="fTop">${[20, 50, 100, 300].map(n => `<button data-v="${n}" class="${fs.top === n ? 'on' : ''}">前 ${n}</button>`).join('')}</div><span class="tiny muted" id="fqCount">顯示 ${rows.length} / ${total} 檔</span></div>
+      <div class="scroll" id="fqRows" style="margin-top:8px"><table><thead><tr><th class="l">#</th>${cols}</tr></thead><tbody>${rows.map((r, i) => `<tr><td class="l muted">${i + 1}</td><td class="l"><a href="#" data-stock="${esc(r.code)}">${esc(r.code)}</a></td><td class="l">${esc(r.name)}</td><td class="l small">${esc(r.sector)}</td>${c.cells(r)}</tr>`).join('') || '<tr><td colspan="13" class="l muted">沒有符合條件的個股</td></tr>'}</tbody></table></div>`;
   },
   render() {
     const tabs = [['ratio', '擔保維持率'], ['totals', '融資餘額'], ['ranking', '融資維持率最低 TOP 100'], ['revenue', '月營收'], ['tdcc', '集保大戶'], ['inst', '三大法人'], ['val', '估值'], ['fin', '財報']];
@@ -910,18 +938,22 @@ const Post = {
     on('postTabs', async x => { this.tab = x; this.adminMsg = ''; if (['revenue', 'tdcc', 'inst', 'val', 'fin'].includes(x) && !this.fund) { this.fund = await api('/api/fundamentals').catch(e => ({ error: e.message, rows: [], sectors: [] })); } if (['revenue', 'tdcc', 'inst', 'val', 'fin'].includes(x)) this.fs = { sort: null, top: this.fs?.top }; this.render(); });
     on('fFilter', x => { this.fs.filter = x; this.fs.sort = null; this.render(); });
     on('fTop', x => { this.fs.top = Number(x); this.render(); });
-    const fq = $('fq'); if (fq) fq.oninput = () => { this.fs.q = fq.value.trim(); const pos = fq.selectionStart; this.render(); const n = $('fq'); n.focus(); n.setSelectionRange(pos, pos); };
-    v.querySelectorAll('[data-fsort]').forEach(th => th.onclick = () => { const k = th.dataset.fsort; const cur = this.fs.sort; this.fs.sort = cur?.key === k ? { key: k, dir: -cur.dir } : { key: k, dir: ['code', 'name', 'sector', 'holdersChg1', 'holdersChg4', 'pe', 'pePct', 'pb', 'pbPct', 'debt'].includes(k) ? 1 : -1 }; this.render(); });
+    liveInput($('fq'), q => { this.fs.q = q; swapParts(this.fundTab(this.tab), ['fqCount', 'fqRows']); this.bindRows($('fqRows')); });
+    this.bindRows(v);
     v.querySelectorAll('[data-fsector]').forEach(tr => tr.onclick = () => { this.fs.sector = this.fs.sector === tr.dataset.fsector ? null : tr.dataset.fsector; this.render(); });
     on('exEtf', x => { this.exEtf = x === '1'; this.render(); });
     on('range', x => { this.range = Number(x); this.render(); });
     on('top', x => { this.top = Number(x); this.render(); });
     on('risk', x => { this.risk = x; this.render(); });
-    const rq = $('rq'); if (rq) rq.oninput = () => { this.rq = rq.value.trim(); const pos = rq.selectionStart; this.render(); const n = $('rq'); n.focus(); n.setSelectionRange(pos, pos); };
-    v.querySelectorAll('[data-rsort]').forEach(th => th.onclick = () => { const k = th.dataset.rsort; this.sort = this.sort.key === k ? { key: k, dir: -this.sort.dir } : { key: k, dir: k === 'ratio' || k === 'rank' ? 1 : -1 }; this.render(); });
-    v.querySelectorAll('[data-stock]').forEach(a => a.onclick = e => { e.preventDefault(); openStock('TW', a.dataset.stock); });
+    liveInput($('rq'), q => { this.rq = q; swapParts(this.rankingTab(), ['rqRows']); this.bindRows($('rqRows')); });
     const up = $('admUpload'); if (up) up.onclick = () => this.upload();
     const run = $('admRun'); if (run) run.onclick = () => this.runJob(this.tab === 'ranking' ? 'margin-ranking' : 'margin-totals');
+  },
+  bindRows(v) {
+    if (!v) return;
+    v.querySelectorAll('[data-fsort]').forEach(th => th.onclick = () => { const k = th.dataset.fsort; const cur = this.fs.sort; this.fs.sort = cur?.key === k ? { key: k, dir: -cur.dir } : { key: k, dir: ['code', 'name', 'sector', 'holdersChg1', 'holdersChg4', 'pe', 'pePct', 'pb', 'pbPct', 'debt'].includes(k) ? 1 : -1 }; this.render(); });
+    v.querySelectorAll('[data-rsort]').forEach(th => th.onclick = () => { const k = th.dataset.rsort; this.sort = this.sort.key === k ? { key: k, dir: -this.sort.dir } : { key: k, dir: k === 'ratio' || k === 'rank' ? 1 : -1 }; this.render(); });
+    v.querySelectorAll('[data-stock]').forEach(a => a.onclick = e => { e.preventDefault(); openStock('TW', a.dataset.stock); });
   },
   async upload() {
     const tok = $('admTok').value; sessionStorage.setItem('admTok', tok);

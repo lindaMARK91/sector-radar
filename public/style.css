@@ -167,3 +167,6 @@ table.mini{width:100%;border-collapse:collapse;font-size:.9rem}table.mini th,tab
 .ibars{flex:1;display:flex;gap:2px;height:56px}.ibars>div{flex:1;position:relative;border-bottom:0}
 .ibars>div::after{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #e5e7eb}
 .ibars span{position:absolute;left:0;right:0;border-radius:2px}.ibars span.pos{background:#e8a0aa}.ibars span.neg{background:#9fd3b8}
+/* 分頁按鈕在窄螢幕換行，不要把字擠成直排 */
+.tabs{flex-wrap:wrap;max-width:100%}.tabs button{white-space:nowrap}
+@media (max-width:600px){#fSearch,#fq,#rq{width:100%}}
