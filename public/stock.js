@@ -737,13 +737,69 @@ const StockPage = {
     if (this.code === code) this.renderPane();
   },
   go(code) { if (!code) return; this.code = code; history.replaceState(null, '', '#' + this.hash()); this.render(); this.load(code); },
+  /* ---------- 追蹤清單（和「個股動態」共用同一份，存在這台裝置的瀏覽器） ---------- */
+  wsort: null, wtimer: null,
+  watchOpen() { const v = localStorage.getItem('radar.watchOpen'); return v === '1' ? true : v === '0' ? false : !this.code; },
+  async watchData(force) {
+    if (!force && this.wd && Date.now() - this.wd.t < 60000) return this.wd;
+    const [mk, fu, fe] = await Promise.all([api('/api/market?m=TW&period=day').catch(() => null), api('/api/fundamentals').catch(() => null), api('/api/feed').catch(() => null)]);
+    const price = new Map(); for (const sec of mk?.sectors || []) for (const r of sec.members || []) price.set(r.code, r);
+    const fund = new Map((fu?.rows || []).map(r => [r.code, r]));
+    const last = new Map(); for (const e of fe?.events || []) { if (!e.c) continue; const o = last.get(e.c); if (!o || `${e.d} ${e.t || ''}` > `${o.d} ${o.t || ''}`) last.set(e.c, e); }
+    this.wd = { t: Date.now(), price, fund, last, kinds: fe?.kinds || {}, basis: mk?.priceBasis || '', time: mk?.sourceTime || null };
+    return this.wd;
+  },
+  async renderWatch(force) {
+    const box = $('sqWatchBox'); if (!box) return;
+    const list = Watch.list(), open = this.watchOpen();
+    const head = `<div class="row spread" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">⭐ 我的追蹤清單 <span class="muted small">${list.length} 檔 · 和「個股動態」共用</span></h3>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><form id="sqWAdd" class="row" style="gap:6px"><input id="sqWAddQ" list="sqList" placeholder="輸入代號或名稱加入" autocomplete="off" style="width:200px"><button type="submit">加入</button></form>${list.length ? `<button id="sqWToggle">${open ? '收合' : '展開'}</button>` : ''}</div></div>`;
+    if (!list.length) { box.innerHTML = `<div class="card">${head}<p class="muted small" style="margin:8px 0 0">還沒有追蹤的股票。查詢個股後按「☆ 加入追蹤」，或在右邊輸入代號加入。</p></div>`; this.bindWatch(); return; }
+    if (!this.wd || force) box.innerHTML = `<div class="card">${head}<p class="muted small">讀取股價與最新資料中…</p></div>`;
+    const wd = await this.watchData(force);
+    const info = new Map((this.stocks || []).map(x => [x[0], x]));
+    const rows = list.map((code, i) => { const p = wd.price.get(code), f = wd.fund.get(code), e = wd.last.get(code); return { code, i, name: p?.name || f?.name || info.get(code)?.[1] || code, sector: f?.sector || p?.sector || info.get(code)?.[2] || '', price: p?.price ?? null, chg: p?.dayChange ?? null, f, e }; });
+    const keyOf = { chg: r => r.chg, yoy: r => r.f?.yoy, pe: r => r.f?.pe, dy: r => r.f?.dy, f1: r => r.f?.f1, ev: r => r.e ? `${r.e.d} ${r.e.t || ''}` : null };
+    if (this.wsort && keyOf[this.wsort.k]) { const k = keyOf[this.wsort.k], dir = this.wsort.dir; rows.sort((a, b) => { const x = k(a), y = k(b); if (x == null && y == null) return a.i - b.i; if (x == null) return 1; if (y == null) return -1; return (x > y ? 1 : x < y ? -1 : 0) * dir; }); }
+    let body;
+    if (open) {
+      const th = (k, l) => k ? `<th class="sortable" data-wsort="${k}">${l}${this.wsort?.k === k ? (this.wsort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>` : `<th>${l}</th>`;
+      const streak = f => f?.yoyStreak >= 2 ? `・連 ${f.yoyStreak} 月年增` : '';
+      body = `<div class="scroll"><table class="mini wide sqwatch"><thead><tr><th class="l">股票</th>${th(null, '股價')}${th('chg', '漲跌')}${th('yoy', '月營收年增')}${th('pe', '本益比')}${th('dy', '殖利率')}${th('f1', '外資／投信')}${th('ev', '最新動態').replace('<th ', '<th style="text-align:left" ')}<th></th></tr></thead><tbody>${rows.map(r => `<tr data-wgo="${esc(r.code)}">
+        <td class="l"><b>${esc(r.name)}</b> <span class="muted">${esc(r.code)}</span><br><span class="tiny muted">${esc(r.sector)}</span></td>
+        <td class="num">${r.price != null ? fmt(r.price, 2) : DASH}</td>
+        <td class="num"><span class="${cls(r.chg)}">${sgn(r.chg)}</span></td>
+        <td class="num">${r.f?.yoy != null ? `<span class="${cls(r.f.yoy)}">${sgn(r.f.yoy, 1)}</span><br><span class="tiny muted">${r.f.revMonth ? Number(r.f.revMonth.slice(5)) + ' 月' : ''}${streak(r.f)}</span>` : DASH}</td>
+        <td class="num">${r.f?.pe != null ? fmt(r.f.pe, 1) + ' 倍' : DASH}${r.f?.pePct != null ? `<br><span class="tiny muted">比近兩年 ${fmt(100 - r.f.pePct, 0)}% 時間便宜</span>` : ''}</td>
+        <td class="num">${r.f?.dy != null ? fmt(r.f.dy, 2) + '%' : DASH}</td>
+        <td class="num">${r.f ? `${PCn(r.f.f1)}／${PCn(r.f.t1)}<br><span class="tiny muted">張，最近一日</span>` : DASH}</td>
+        <td class="l sqwev">${r.e ? `<span class="tiny muted">${esc(r.e.d.slice(5))}・${esc(wd.kinds[r.e.k] || r.e.k)}</span><br>${esc(String(r.e.h || '').slice(0, 42))}${String(r.e.h || '').length > 42 ? '…' : ''}` : '<span class="muted">—</span>'}</td>
+        <td><button class="sqwdel" data-wdel="${esc(r.code)}" title="取消追蹤">✕</button></td></tr>`).join('')}</tbody></table></div>
+        <div class="tiny muted" style="margin-top:6px">點一列看完整財報；點欄位標題排序。股價：${esc(wd.basis || '最近收盤')}${wd.time ? `（${esc(tFmt(wd.time, 'Asia/Taipei'))}）` : ''}；營收、本益比、法人為最近一次排程資料；最新動態取自「個股動態」。</div>`;
+    } else {
+      body = `<div class="sqwchips">${rows.map(r => `<button data-wgo="${esc(r.code)}" class="${r.code === this.code ? 'on' : ''}">${esc(r.name)} <span class="${cls(r.chg)}">${r.chg != null ? sgn(r.chg) : ''}</span></button>`).join('')}</div>`;
+    }
+    box.innerHTML = `<div class="card">${head}<div style="margin-top:8px">${body}</div></div>`;
+    this.bindWatch();
+    if (!this.wtimer) this.wtimer = setInterval(() => { const v = $('viewStock'); if (v && !v.classList.contains('hidden') && !document.hidden && Watch.list().length) this.renderWatch(); }, 60000);
+  },
+  bindWatch() {
+    const box = $('sqWatchBox'); if (!box) return;
+    const t = $('sqWToggle'); if (t) t.onclick = () => { localStorage.setItem('radar.watchOpen', this.watchOpen() ? '0' : '1'); this.renderWatch(); };
+    const f = $('sqWAdd'); if (f) f.onsubmit = e => { e.preventDefault(); const c = this.resolve($('sqWAddQ').value); if (!c) { $('sqWAddQ').value = ''; $('sqWAddQ').placeholder = '找不到這檔股票'; return; } if (!Watch.has(c)) Watch.toggle(c); this.renderWatch(); this.syncWatchBtn(); };
+    box.querySelectorAll('[data-wdel]').forEach(b => b.onclick = e => { e.stopPropagation(); Watch.toggle(b.dataset.wdel); this.renderWatch(); this.syncWatchBtn(); });
+    box.querySelectorAll('[data-wsort]').forEach(h => h.onclick = () => { const k = h.dataset.wsort; this.wsort = this.wsort?.k === k ? (this.wsort.dir < 0 ? { k, dir: 1 } : null) : { k, dir: -1 }; this.renderWatch(); });
+    box.querySelectorAll('[data-wgo]').forEach(r => r.onclick = () => { const c = r.dataset.wgo; if (c === this.code) { $('sqBody')?.scrollIntoView({ behavior: 'smooth' }); return; } this.go(c); });
+  },
+  syncWatchBtn() { const w = $('sqWatch'); if (w && this.code) { const on = Watch.has(this.code); w.classList.toggle('on', on); w.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; } },
   render() {
     const el = $('viewStock'), s = this.stocks || [];
     el.innerHTML = `<div class="card"><div class="row spread" style="flex-wrap:wrap;gap:8px"><h2>個股查詢</h2>
       <form id="sqForm" class="row" style="gap:6px;flex:1;max-width:520px"><input id="sqInput" list="sqList" placeholder="輸入股票代號或公司名稱，例如 2330 或 台積電" autocomplete="off" style="flex:1"><button type="submit">查詢</button></form>
       <datalist id="sqList">${s.map(([c, n]) => `<option value="${esc(c)} ${esc(n)}">`).join('')}</datalist></div>
       <div class="tiny muted" style="margin-top:4px">歷史財報、月營收、股價、股利與籌碼由 FinMind 開放資料提供（整理自公開資訊觀測站、證交所、櫃買中心），在你的瀏覽器直接讀取；每台裝置每小時約可查 40 檔。</div></div>
-      <div id="sqBody"></div>`;
+      <div id="sqWatchBox"></div><div id="sqBody"></div>`;
+    this.renderWatch();
     $('sqForm').onsubmit = e => { e.preventDefault(); const c = this.resolve($('sqInput').value); if (!c) { $('sqInput').value = ''; $('sqInput').placeholder = '找不到，請輸入台股代號或公司名稱'; return; } $('sqInput').value = ''; this.go(c); };
     this.renderBody();
   },
@@ -771,7 +827,7 @@ const StockPage = {
       </div>
       ${d.highlights.length ? `<ul class="sqhl">${d.highlights.map(h => `<li>${h}</li>`).join('')}</ul>` : ''}</div>
       <div class="card" id="sqAnalysis"></div>`;
-    const w = $('sqWatch'); if (w) w.onclick = () => { const on = Watch.toggle(this.code); w.classList.toggle('on', on); w.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; };
+    const w = $('sqWatch'); if (w) w.onclick = () => { const on = Watch.toggle(this.code); w.classList.toggle('on', on); w.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; this.renderWatch(); };
     $('sqDrawer').onclick = () => openStock('TW', this.code);
     el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { this.item = b.dataset.goto; this.group = null; history.replaceState(null, '', '#' + this.hash()); this.renderPane(); $('sqAnalysis').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $('sqAnalysis').onclick = e => {

@@ -206,3 +206,15 @@ table.mini.wide th,table.mini.wide td{white-space:nowrap}
 .sqvbox span{font-size:.85rem;color:#333}
 .sqvbox b{font-size:1.6rem;color:#191919;line-height:1.2}
 .sqverdict p{flex:1;min-width:220px;margin:0;line-height:1.6}
+/* 個股查詢：追蹤清單 */
+.sqwatch tbody tr{cursor:pointer}
+.sqwatch tbody tr:hover{background:var(--soft)}
+.sqwatch th.sortable{cursor:pointer;white-space:nowrap}
+.sqwatch td{vertical-align:top}
+.sqwev{min-width:180px;max-width:280px;white-space:normal}
+.sqwdel{border:0;background:transparent;color:var(--muted);padding:2px 6px}
+.sqwdel:hover{color:#c0392b}
+.sqwchips{display:flex;flex-wrap:wrap;gap:6px}
+.sqwchips button{border:1px solid var(--border);background:#fff;border-radius:999px;padding:4px 12px}
+.sqwchips button.on{border-color:var(--accent);color:var(--accent);background:#fff;font-weight:600}
+@media (max-width:640px){#sqWAddQ{width:150px!important}}
