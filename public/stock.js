@@ -6,7 +6,11 @@
 const FINMIND = 'https://api.finmindtrade.com/api/v4/data';
 const SC = { ink: '#191919', ink2: '#666666', grid: '#e7e7e7', axis: '#c2c2c2' };
 const CAT = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647']; // 類別色，固定順序
-const RIVER = ['#e3effd', '#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1']; // 河流圖：同一色相由淺到深
+// 河流圖：由便宜（藍）到昂貴（粉紅），仿財報狗的配色；股價線用紅色
+const BANDC = ['#9ccdf2', '#bfe3f5', '#d6f0f4', '#fbefb2', '#fbd6c2', '#f6b4bc'];
+const BANDN = ['藍色', '淺藍色', '淺青色', '黃色', '橘色', '粉紅色'];
+const PRICE = '#d64550';
+const bandIdx = nb => nb <= 1 ? [0] : Array.from({ length: nb }, (_, i) => Math.round(i * 5 / (nb - 1)));
 const UP = '#e8a0aa', DOWN = '#9fd3b8'; // 台股慣例：紅漲綠跌（長條用淡色）
 const ymd = d => d.toISOString().slice(0, 10);
 const yearsAgo = n => { const d = new Date(); d.setFullYear(d.getFullYear() - n); return ymd(d); };
@@ -101,7 +105,7 @@ function svgStack({ labels, cats, rows, tips, height = 220 }) {
 }
 // 河流圖：每週收盤（黑線）對照各條基準線；相鄰兩線之間填色
 let clipSeq = 0;
-function svgBand({ pts, lineLabels, legend, tip, closeName = '收盤價' }) {
+function svgBand({ pts, lineLabels, legend, tip, closeName = '每週收盤價' }) {
   const W = chartW(), H = W < 500 ? 260 : 320, L = 46, R = 64, T = 12, B = 26;
   const n = pts.length, valid = pts.filter(p => p.bands), k = valid[0].bands.length;
   const maxC = Math.max(...pts.map(p => p.close)), maxB = Math.max(...valid.map(p => p.bands[k - 1]));
@@ -110,7 +114,7 @@ function svgBand({ pts, lineLabels, legend, tip, closeName = '收盤價' }) {
   const id = 'sqclip' + (++clipSeq);
   let g = `<defs><clipPath id="${id}"><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/></clipPath></defs>`;
   g += ticks.map(t => `<line x1="${L}" x2="${W - R}" y1="${sy(t)}" y2="${sy(t)}" stroke="${SC.grid}"/><text x="${L - 6}" y="${sy(t) + 4}" text-anchor="end" class="ax">${fmt(t, t < 10 && t % 1 ? 1 : 0)}</text>`).join('');
-  const fills = k <= 3 ? [RIVER[1], RIVER[3]] : RIVER.slice(6 - (k - 1));
+  const fills = bandIdx(k - 1).map(i => BANDC[i]);
   // 模型不適用的期間（例如虧損）留白，不把前後連起來
   const runs = []; let cur = null;
   pts.forEach((p, i) => { if (p.bands) { if (!cur) runs.push(cur = []); cur.push(i); } else cur = null; });
@@ -124,13 +128,13 @@ function svgBand({ pts, lineLabels, legend, tip, closeName = '收盤價' }) {
   const ends = lineLabels.map((l, b) => ({ y: Math.max(T + 4, Math.min(H - B, sy(lastV.bands[b]))), l })).sort((a, b) => b.y - a.y);
   for (let i = 1; i < ends.length; i++) if (ends[i - 1].y - ends[i].y < 13) ends[i].y = ends[i - 1].y - 13;
   g += ends.map(e => `<text x="${W - R + 6}" y="${e.y + 4}" class="lbl">${esc(e.l)}</text>`).join('');
-  g += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(p.close).toFixed(1)}`).join('')}" fill="none" stroke="${SC.ink}" stroke-width="2" clip-path="url(#${id})"/>`;
-  g += `<circle cx="${sx(n - 1)}" cy="${sy(pts[n - 1].close)}" r="4" fill="${SC.ink}" stroke="#fff" stroke-width="2"/>`;
+  g += `<path d="${pts.map((p, i) => `${i ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(p.close).toFixed(1)}`).join('')}" fill="none" stroke="${PRICE}" stroke-width="2.5" clip-path="url(#${id})"/>`;
+  g += `<circle cx="${sx(n - 1)}" cy="${sy(pts[n - 1].close)}" r="4.5" fill="${PRICE}" stroke="#fff" stroke-width="2"/>`;
   const yrs = new Set(pts.map(p => p.date.slice(0, 4))).size; let lastY = '', yi2 = 0;
   pts.forEach((p, i) => { const y = p.date.slice(0, 4); if (y !== lastY && i > 0) { if (!(narrow() && yrs > 7 && yi2 % 2)) g += `<text x="${sx(i)}" y="${H - 8}" text-anchor="middle" class="ax">${narrow() ? "'" + y.slice(2) : y}</text>`; yi2++; } lastY = y; });
   const cw = (W - L - R) / Math.max(1, n - 1);
   pts.forEach((p, i) => { g += `<rect x="${sx(i) - cw / 2}" y="${T}" width="${cw}" height="${H - T - B}" fill="transparent" data-tip="${esc(tip(p))}"/>`; });
-  return `<div class="clegend"><span><i style="background:${SC.ink}"></i>${esc(closeName)}</span>${legend.map((l, b) => `<span><i style="background:${fills[b]}"></i>${esc(l)}</span>`).join('')}</div>
+  return `<div class="clegend"><span><i style="background:${PRICE}"></i>${esc(closeName)}</span>${legend.map((l, b) => `<span><i style="background:${fills[b]}"></i>${esc(l)}</span>`).join('')}</div>
     <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
 }
 
@@ -184,15 +188,40 @@ function wMetric(c, { title, sub, k, unit, dec = 2, what, formula }) {
     + tbl(['年度', '最高', '最低', '平均', '年底／最新'], years) + about(what, formula);
 }
 // 河流圖共用
-function bandItem(c, r, { title, sub, what, formula, tipExtra = () => '', summary = () => '', na = '這段期間不適用這個模型' }) {
+// 判讀框：目前股價落在河流圖的哪一區
+function verdict(pts, r, v) {
+  const last = pts.at(-1); if (!last?.bands) return '';
+  const lines = last.bands, nb = lines.length - 1, idxMap = bandIdx(nb);
+  let idx = -1; for (let i = 0; i < lines.length; i++) if (last.close >= lines[i]) idx = i; if (idx === lines.length - 1) idx = nb;
+  const yrs = Math.max(1, Math.round((Date.parse(pts.at(-1).date) - Date.parse(pts[0].date)) / 31557600000));
+  const ci = idx < 0 ? 0 : idx >= nb ? 5 : idxMap[idx];
+  let title, text;
+  if (v.custom) ({ title, text } = v.custom(idx, r.labels));
+  else {
+    const level = idx >= nb - 1 ? 'high' : idx <= 0 ? 'low' : idx / (nb - 1) < 0.5 ? 'midlow' : idx / (nb - 1) > 0.5 ? 'midhigh' : 'mid';
+    title = { high: `${yrs} 年高點`, low: `${yrs} 年低點`, midlow: '偏低區', mid: '中間區', midhigh: '偏高區' }[level];
+    const L = v.lab || (x => x); const pos = idx < 0 ? `最下方那條線（${L(r.labels[0])}）以下` : idx >= nb ? `最上方那條線（${L(r.labels.at(-1))}）以上` : `中 ${L(r.labels[idx])} 到 ${r.labels[idx + 1]} 之間的${BANDN[ci]}區域`;
+    const word = { high: '來到高點', low: '來到低點', midlow: '偏低的位置', mid: '中間的位置', midhigh: '偏高的位置' }[level];
+    const tail = { high: '目前股價可能偏貴', low: '目前股價可能偏便宜', midlow: '目前股價相對便宜一些', mid: '目前股價大致在過去的合理範圍', midhigh: '目前股價相對貴一些' }[level];
+    text = `目前股價位於 ${yrs} 年${v.name}河流圖${pos}，代表從${v.angle}角度來看，股價在近 ${yrs} 年屬於${word}。如果公司未來的${v.growth}和過去 ${yrs} 年差不多，${tail}。`;
+  }
+  return `<div class="sqverdict"><div class="sqvbox" style="background:${BANDC[ci]}"><span>${esc(v.lead || `目前股價位於${v.name}`)}</span><b>${esc(title)}</b></div><p class="small">${text}</p></div>`;
+}
+function bandItem(c, r, { title, sub, what, formula, tipExtra = () => '', summary = () => '', na = '這段期間不適用這個模型', v, table }) {
   if (!r) return NONE;
   if (!r.ok) return `<p class="muted">${esc(r.reason)}</p>`;
   const start = c.ws[0]?.date || '';
   let pts = r.points.filter(p => p.date >= start); pts = trim(pts, p => p.bands);
   if (pts.filter(p => p.bands).length < 8) return `<p class="muted">所選期間內${na}，請改看較長的期間。</p>`;
   const last = pts.at(-1);
-  return H3(title, sub) + svgBand({ pts, lineLabels: r.labels, legend: r.legend, tip: p => `<b>${p.date}</b><br>收盤 ${fmt(p.close, 2)} 元${p.bands ? tipExtra(p) + '<br>' + r.labels.map((l, b) => `${l}：${fmt(p.bands[b], 1)} 元`).reverse().join('<br>') : `<br>${na}`}` })
-    + `<p class="small">${last.bands ? summary(last) : `最新一週${na}。`}</p>` + about(what, formula);
+  // 每月最後一週，最近 12 個月
+  let tb = '';
+  if (table) {
+    const months = []; for (let i = pts.length - 1; i >= 0 && months.length < 12; i--) { const m = pts[i].date.slice(0, 7); if (!months.length || months.at(-1).date.slice(0, 7) !== m) months.push(pts[i]); }
+    tb = H3(table.title, '每月最後一個交易週', 1) + tbl(['月份', '收盤價', table.base, table.mult, ...r.labels.slice().reverse()], months.map(p => [p.date.slice(0, 7), fmt(p.close, 2), p.base != null ? fmt(p.base, 2) : DASH, p.bands ? table.multFmt(p) : DASH, ...(p.bands ? p.bands.slice().reverse().map(x => fmt(x, 1)) : r.labels.map(() => DASH))]));
+  }
+  return H3(title, sub) + (v ? verdict(pts, r, v) : '') + svgBand({ pts, lineLabels: r.labels, legend: r.legend, tip: p => `<b>${p.date}</b><br>收盤 ${fmt(p.close, 2)} 元${p.bands ? tipExtra(p) + '<br>' + r.labels.map((l, b) => `${l}：${fmt(p.bands[b], 1)} 元`).reverse().join('<br>') : `<br>${na}`}` })
+    + `<p class="small">${last.bands ? summary(last) : `最新一週${na}。`}</p>` + tb + about(what, formula);
 }
 
 /* ---------- 資料整理 ---------- */
@@ -508,7 +537,7 @@ const ITEMS = [
       + H3('營收年增率', '與去年同月比較；紅色成長、綠色衰退', 1) + svgBars({ labels: mLab(m), values: m.map(x => x.yoy), tips: m.map(x => `<b>${x.y}/${String(x.m).padStart(2, '0')}</b><br>年增 ${sgn(x.yoy, 1)}`), color: UP, yFmt: v => fmt(v, 0) + '%', height: 150 })
       + tbl(['月份', '營收', '月增率', '年增率', '今年累計', '累計年增'], c.d.months.slice(-24).reverse().map(x => [`${x.y}/${String(x.m).padStart(2, '0')}`, yi(x.rev), PC(x.mom), PC(x.yoy), yi(x.cum), PC(x.cumYoy)]))
       + about('公司每個月的營業收入，上市櫃公司須在次月 10 日前公布，是最即時的營運數字。'); } },
-  { id: 'eps', g: 'fs', name: '每股盈餘', r: c => {
+  { id: 'eps', g: 'fs', also: ['profit'], name: '每股盈餘', r: c => {
     const qs = trim(c.qs, x => x.eps != null); if (!qs.length) return NONE; const ys = c.ys.filter(x => x.eps != null);
     return H3('每季 EPS', '單季，單位：元') + svgBars({ labels: qLab(qs), values: qs.map(x => x.eps), tips: qs.map(x => `<b>${qName(x)}</b><br>EPS ${fmt(x.eps, 2)} 元${x.epsEst ? `（估算，原始資料 ${fmt(x.epsRaw, 2)}）` : ''}${x.epsYoy != null ? `<br>年增 ${sgn(x.epsYoy, 1)}` : ''}`), yFmt: v => fmt(v, Math.abs(v) < 10 && v !== 0 ? 1 : 0) })
       + H3('年度 EPS', '', 1) + svgBars({ labels: yLab(ys), values: ys.map(x => x.eps), tips: ys.map(x => `<b>${x.y} 年</b><br>EPS ${fmt(x.eps, 2)} 元${x.partial ? `（只有 ${x.n} 季）` : ''}`), height: 170, yFmt: v => fmt(v, Math.abs(v) < 10 && v !== 0 ? 1 : 0) })
@@ -587,15 +616,15 @@ const ITEMS = [
       + about('客戶預付款（訂金）的年增率。合約負債成長，通常代表接單增加、未來營收有支撐。', '（期末合約負債 ÷ 去年同期 − 1）× 100%。') },
   // 價值評估
   { id: 'pe', g: 'value', name: '本益比評價', r: c => wMetric(c, { title: '本益比', sub: '每週收盤價 ÷ 當時已公布的近四季 EPS', k: 'pe', unit: ' 倍', what: '用多少年的獲利買這家公司。要和自己的歷史區間、同業一起比較才有意義。', formula: '收盤價 ÷ 近四季 EPS；EPS 依法定公布期限（Q1 5/15、Q2 8/14、Q3 11/14、Q4 隔年 3/31）才計入，近四季虧損時不計算。' }) },
-  { id: 'pe-band', g: 'value', name: '本益比河流圖', r: c => { const r = c.d.rivers.pe;
-    return bandItem(c, r, { title: '本益比河流圖', sub: '每週收盤價對照「近四季 EPS × 倍數」', tipExtra: p => `<br>近四季 EPS ${fmt(p.base, 2)} 元<br>本益比 ${fmt(p.close / p.base, 1)} 倍`, na: '近四季 EPS 為虧損，本益比沒有意義', summary: p => `目前本益比 <b>${fmt(p.close / p.base, 1)} 倍</b>（收盤 ${fmt(p.close, 2)} 元 ÷ 近四季 EPS ${fmt(p.base, 2)} 元）。近十年本益比 ${fmt(r.min, 1)}–${fmt(r.max, 1)} 倍，中位數 ${fmt(r.med, 1)} 倍。`, what: '把股價放進「歷史本益比區間」裡看位置：靠近下緣相對便宜、靠近上緣相對昂貴。', formula: '每條線 = 當時近四季 EPS × 倍數；倍數依這檔股票過去本益比分布的第 5 到第 95 百分位自動決定。' }); } },
+  { id: 'pe-band', g: 'value', name: '本益比河流圖', r: c => { const r = c.river('pe');
+    return bandItem(c, r, { title: '本益比河流圖', sub: '每週收盤價對照「近四季 EPS × 倍數」', tipExtra: p => `<br>近四季 EPS ${fmt(p.base, 2)} 元<br>本益比 ${fmt(p.close / p.base, 1)} 倍`, v: { name: '本益比', angle: '獲利', growth: '獲利成長' }, table: { title: '本益比河流圖數據', base: '近四季 EPS', mult: '本益比', multFmt: p => fmt(p.close / p.base, 1) + ' 倍' }, na: '近四季 EPS 為虧損，本益比沒有意義', summary: p => `目前本益比 <b>${fmt(p.close / p.base, 1)} 倍</b>（收盤 ${fmt(p.close, 2)} 元 ÷ 近四季 EPS ${fmt(p.base, 2)} 元）。近 ${c.range} 年本益比 ${fmt(r.min, 1)}–${fmt(r.max, 1)} 倍，中位數 ${fmt(r.med, 1)} 倍。`, what: '把股價放進「歷史本益比區間」裡看位置：靠近下緣相對便宜、靠近上緣相對昂貴。', formula: '每條線 = 當時近四季 EPS × 倍數；倍數依所選期間（近 3／5／10 年）本益比分布的第 5 到第 95 百分位自動決定，切換期間時會重算。' }); } },
   { id: 'pb', g: 'value', name: '股價淨值比評價', r: c => wMetric(c, { title: '股價淨值比', sub: '每週收盤價 ÷ 當時已公布的每股淨值', k: 'pb', unit: ' 倍', what: '股價是每股淨值的幾倍。適合評估獲利波動大的景氣循環股、金融股和資產股。', formula: '收盤價 ÷ 最近一季每股淨值（依法定公布期限計入）。' }) },
-  { id: 'pb-band', g: 'value', name: '股價淨值比河流圖', r: c => { const r = c.d.rivers.pb;
-    return bandItem(c, r, { title: '股價淨值比河流圖', sub: '每週收盤價對照「每股淨值 × 倍數」', tipExtra: p => `<br>每股淨值 ${fmt(p.base, 2)} 元<br>淨值比 ${fmt(p.close / p.base, 2)} 倍`, summary: p => `目前股價淨值比 <b>${fmt(p.close / p.base, 2)} 倍</b>（每股淨值 ${fmt(p.base, 2)} 元）。近十年 ${fmt(r.min, 2)}–${fmt(r.max, 2)} 倍，中位數 ${fmt(r.med, 2)} 倍。`, what: '把股價放進歷史股價淨值比區間裡看位置。', formula: '每條線 = 當時每股淨值 × 倍數；倍數依過去分布的第 5 到第 95 百分位決定。' }); } },
+  { id: 'pb-band', g: 'value', name: '股價淨值比河流圖', r: c => { const r = c.river('pb');
+    return bandItem(c, r, { title: '股價淨值比河流圖', sub: '每週收盤價對照「每股淨值 × 倍數」', tipExtra: p => `<br>每股淨值 ${fmt(p.base, 2)} 元<br>淨值比 ${fmt(p.close / p.base, 2)} 倍`, v: { name: '股價淨值比', angle: '淨值', growth: '獲利能力（ROE）' }, table: { title: '股價淨值比河流圖數據', base: '每股淨值', mult: '淨值比', multFmt: p => fmt(p.close / p.base, 2) + ' 倍' }, summary: p => `目前股價淨值比 <b>${fmt(p.close / p.base, 2)} 倍</b>（每股淨值 ${fmt(p.base, 2)} 元）。近 ${c.range} 年 ${fmt(r.min, 2)}–${fmt(r.max, 2)} 倍，中位數 ${fmt(r.med, 2)} 倍。`, what: '把股價放進歷史股價淨值比區間裡看位置。', formula: '每條線 = 當時每股淨值 × 倍數；倍數依所選期間分布的第 5 到第 95 百分位決定。' }); } },
   { id: 'dividend-yield', g: 'value', name: '現金股利殖利率', r: c => wMetric(c, { title: '現金股利殖利率', sub: '近一年除息的現金股利 ÷ 每週收盤價', k: 'dy', unit: '%', what: '用現在的股價買進，近一年發的現金股利相當於多少報酬。', formula: '除息日在過去 365 天內的現金股利合計 ÷ 收盤價。' }) },
   { id: 'average-dividend-yield', g: 'value', name: '平均現金股息殖利率', r: c => wMetric(c, { title: '平均現金股息殖利率', sub: '近五年平均現金股利 ÷ 每週收盤價', k: 'avgDy', unit: '%', what: '用五年平均股利計算殖利率，比只看一年穩定，是存股族常用的指標。', formula: '過去五年除息的現金股利合計 ÷ 5 ÷ 收盤價；上市未滿五年的公司會被低估。' }) },
-  { id: 'average-dividend-yield-band', g: 'value', name: '平均現金股息河流圖', r: c => { const r = c.d.rivers.avgdiv;
-    return bandItem(c, r, { title: '平均現金股息河流圖', sub: '每週收盤價對照「五年平均股息 ÷ 殖利率」', tipExtra: p => `<br>五年平均股息 ${fmt(p.base, 2)} 元<br>殖利率 ${fmt(p.base / p.close * 100, 2)}%`, na: '近五年沒有發放現金股利', summary: p => `目前平均股息殖利率 <b>${fmt(p.base / p.close * 100, 2)}%</b>（五年平均現金股利 ${fmt(p.base, 2)} 元）。近十年 ${fmt(r.min, 2)}%–${fmt(r.max, 2)}%。`, what: '線上標示的是殖利率：股價落在高殖利率的線（下方）附近相對便宜，落在低殖利率的線（上方）附近相對昂貴。', formula: '每條線 = 當時五年平均現金股利 ÷ 殖利率；殖利率依過去分布的第 5 到第 95 百分位決定。' }); } },
+  { id: 'average-dividend-yield-band', g: 'value', name: '平均現金股息河流圖', r: c => { const r = c.river('avgdiv');
+    return bandItem(c, r, { title: '平均現金股息河流圖', sub: '每週收盤價對照「五年平均股息 ÷ 殖利率」', tipExtra: p => `<br>五年平均股息 ${fmt(p.base, 2)} 元<br>殖利率 ${fmt(p.base / p.close * 100, 2)}%`, v: { name: '平均現金股息', angle: '股利', growth: '配息能力', lab: l => '殖利率 ' + l }, table: { title: '平均現金股息河流圖數據', base: '五年平均股息', mult: '殖利率', multFmt: p => fmt(p.base / p.close * 100, 2) + '%' }, na: '近五年沒有發放現金股利', summary: p => `目前平均股息殖利率 <b>${fmt(p.base / p.close * 100, 2)}%</b>（五年平均現金股利 ${fmt(p.base, 2)} 元）。近 ${c.range} 年 ${fmt(r.min, 2)}%–${fmt(r.max, 2)}%。`, what: '線上標示的是殖利率：股價落在高殖利率的線（下方）附近相對便宜，落在低殖利率的線（上方）附近相對昂貴。', formula: '每條線 = 當時五年平均現金股利 ÷ 殖利率；殖利率依所選期間分布的第 5 到第 95 百分位決定。' }); } },
   // 董監與籌碼
   { id: 'broker-trading', g: 'chip', name: '分點籌碼動向', r: () => NA('分點券商的買賣資料，證交所與櫃買中心的查詢頁要先輸入驗證碼（本站不會繞過驗證碼），FinMind 的分點資料則只開放給付費贊助會員。') },
   { id: 'board-members-and-supervisors-shares-to-shares-outstanding-ratio', g: 'chip', name: '董監持股比例', r: c => ownHistory(c, { title: '董監持股比例', idx: 1, name: '董監持股比例', what: '董事、監察人合計持有的股數占發行股數的比例。董監持股高，經營者和股東利益較一致；持續下降要留意。' }) },
@@ -626,11 +655,11 @@ const ITEMS = [
       + about('向銀行或債券市場借的錢占總資產多少（不含應付帳款等營運負債）。財報狗的經驗法則：理想不超過 40%，30% 以下較穩健。', '（短期借款 + 應付短期票券 + 一年內到期長期負債 + 應付公司債 + 長期借款）÷ 總資產。') },
   { id: 'cash-conversion-cycle', g: 'key', name: '現金週轉循環', r: c => qLines(c, { title: '現金週轉循環', sub: '單季年化，單位：天', series: [{ name: '應收帳款天數', k: 'dso' }, { name: '存貨天數', k: 'dio' }, { name: '應付帳款天數', k: 'dpo' }, { name: '現金週轉天數', k: 'ccc' }], unit: '天', dec: 0 })
       + about('從付錢給供應商到向客戶收回現金，中間要墊多少天的錢。天數越短（甚至為負）代表對上下游越有議價能力。', '應收帳款天數 + 存貨天數 − 應付帳款天數；應付帳款天數 = 365 × 平均應付帳款 ÷（單季營業成本 × 4）。') },
-  { id: 'peter-lynch-valuation', g: 'key', name: '彼得林區評價', r: c => { const r = c.d.rivers.lynch;
-    return bandItem(c, r, { title: '彼得林區評價', sub: '每週收盤價對照「EPS 成長率 × 近四季 EPS」', tipExtra: p => `<br>近三年 EPS 年化成長 ${fmt(p.g, 1)}%<br>本益比 ${fmt(p.close / p.eps4, 1)} 倍`, na: 'EPS 沒有成長或為虧損，模型不適用', summary: p => `目前近三年 EPS 年化成長率 ${fmt(p.g, 1)}%，彼得林區合理價約 <b>${fmt(p.bands[1], 1)} 元</b>（本益比 ${fmt(p.g, 1)} 倍），便宜價 ${fmt(p.bands[0], 1)} 元、昂貴價 ${fmt(p.bands[2], 1)} 元。`, what: '彼得林區認為合理的本益比約等於獲利成長率：本益比只有成長率一半時很便宜，是成長率兩倍時很貴。這是模型試算，不是買賣建議。', formula: '成長率 = 近四季 EPS 與三年前近四季 EPS 的年化成長率（超過 30% 以 30% 計）；便宜／合理／昂貴價 = 近四季 EPS × 成長率 × 0.5／1／2。' }); } },
-  { id: 'dividend-discount-valuation', g: 'key', name: '股利折現評價', r: c => { const r = c.d.rivers.ddm;
+  { id: 'peter-lynch-valuation', g: 'key', name: '彼得林區評價', r: c => { const r = c.river('lynch');
+    return bandItem(c, r, { title: '彼得林區評價', sub: '每週收盤價對照「EPS 成長率 × 近四季 EPS」', tipExtra: p => `<br>近三年 EPS 年化成長 ${fmt(p.g, 1)}%<br>本益比 ${fmt(p.close / p.eps4, 1)} 倍`, v: { lead: '目前股價位於彼得林區', custom: idx => ({ title: ['低於便宜價', '便宜到合理之間', '合理到昂貴之間', '高於昂貴價'][idx + 1], text: '依彼得林區「本益比約等於獲利成長率」的經驗法則，股價低於便宜價代表相對成長性來說很便宜，高於昂貴價代表很貴。成長率會變動，請搭配本益比河流圖一起看。' }) }, na: 'EPS 沒有成長或為虧損，模型不適用', summary: p => `目前近三年 EPS 年化成長率 ${fmt(p.g, 1)}%，彼得林區合理價約 <b>${fmt(p.bands[1], 1)} 元</b>（本益比 ${fmt(p.g, 1)} 倍），便宜價 ${fmt(p.bands[0], 1)} 元、昂貴價 ${fmt(p.bands[2], 1)} 元。`, what: '彼得林區認為合理的本益比約等於獲利成長率：本益比只有成長率一半時很便宜，是成長率兩倍時很貴。這是模型試算，不是買賣建議。', formula: '成長率 = 近四季 EPS 與三年前近四季 EPS 的年化成長率（超過 30% 以 30% 計）；便宜／合理／昂貴價 = 近四季 EPS × 成長率 × 0.5／1／2。' }); } },
+  { id: 'dividend-discount-valuation', g: 'key', name: '股利折現評價', r: c => { const r = c.river('ddm');
     return bandItem(c, r, { title: '股利折現評價', sub: '每週收盤價對照不同折現率回推的股價', tipExtra: p => `<br>近三年平均股利 ${fmt(p.base, 2)} 元<br>隱含折現率 ${fmt(p.implied, 1)}%`, na: '近三年沒有發放現金股利', summary: p => `以近三年平均現金股利 ${fmt(p.base, 2)} 元、永續成長 2% 計算，目前股價隱含的折現率（預期報酬率）約 <b>${fmt(p.implied, 1)}%</b>。`, what: '假設公司未來每年發的股利以固定速度成長，把未來所有股利折算成現值。股價落在折現率高的線附近，代表用現在價格買進的預期報酬較高。這是模型試算，不是買賣建議。', formula: '股價 = 平均股利 ×（1 + g）÷（折現率 − g），g = 2%；隱含折現率 = 平均股利 ×（1 + g）÷ 股價 + g。' }); } },
-  { id: 'dcf-valuation', g: 'key', name: '現金流折現評價', r: c => { const r = c.d.rivers.dcf;
+  { id: 'dcf-valuation', g: 'key', name: '現金流折現評價', r: c => { const r = c.river('dcf');
     return bandItem(c, r, { title: '現金流折現評價', sub: '每週收盤價對照不同折現率回推的股價', tipExtra: p => `<br>近三年平均每股自由現金流 ${fmt(p.base, 2)} 元<br>隱含折現率 ${fmt(p.implied, 1)}%`, na: '近三年自由現金流為負', summary: p => `以近三年平均每股自由現金流 ${fmt(p.base, 2)} 元、永續成長 2% 計算，目前股價隱含的折現率約 <b>${fmt(p.implied, 1)}%</b>。`, what: '和股利折現相同的概念，但改用公司實際產生的自由現金流（不論有沒有發出來）。這是簡化的永續成長模型試算，不是買賣建議。', formula: '股價 = 每股自由現金流 ×（1 + g）÷（折現率 − g），g = 2%；每股自由現金流 = 近 12 季自由現金流 ÷ 3 ÷ 流通股數（股本 ÷ 10）。' }); } },
   { id: 'majority-shareholders-share-ratio', g: 'key', name: '大股東持股比率', r: c => {
     const t = c.d.own?.tdcc, h = (t?.history || []).filter(r => r[1] != null), ins = c.d.own?.insider;
@@ -651,7 +680,7 @@ const ALIAS = { rev: 'monthly-revenue', margin: 'profit-margin', river: 'pe-band
 
 /* ---------- 頁面 ---------- */
 const StockPage = {
-  code: null, item: 'monthly-revenue', range: 5, per: 'q', cache: new Map(), stocks: null, state: null, chipErr: null,
+  code: null, item: 'monthly-revenue', group: null, range: 5, per: 'q', cache: new Map(), stocks: null, state: null, chipErr: null,
   hash() { return `stock/${this.code}${this.item && this.item !== 'monthly-revenue' ? '/' + this.item : ''}`; },
   setItem(id) { this.item = ITEM[ALIAS[id] || id] ? (ALIAS[id] || id) : 'monthly-revenue'; },
   async list() { if (!this.stocks) this.stocks = await api('/api/stocks').catch(() => []); return this.stocks; },
@@ -728,25 +757,26 @@ const StockPage = {
     if (st.error) { el.innerHTML = `<div class="card">${head}<p>讀取失敗：${esc(st.error)}</p><button id="sqRetry">重試</button></div>`; $('sqRetry').onclick = () => { this.cache.delete(this.code); this.load(this.code); }; return; }
     const d = st.data; if (!d) { el.innerHTML = ''; return; }
     const k = d.key;
-    const kv = (l, v, sub) => `<div class="stat"><span class="small muted">${l}</span><b>${v}</b>${sub ? `<span class="tiny muted">${sub}</span>` : ''}</div>`;
+    const kv = (l, v, sub, go) => go ? `<button type="button" class="stat sqkpi" data-goto="${go}" title="看${esc(l)}的歷史"><span class="small muted">${l} ›</span><b>${v}</b>${sub ? `<span class="tiny muted">${sub}</span>` : ''}</button>` : `<div class="stat"><span class="small muted">${l}</span><b>${v}</b>${sub ? `<span class="tiny muted">${sub}</span>` : ''}</div>`;
     el.innerHTML = `<div class="card"><div class="row spread" style="flex-wrap:wrap;gap:8px">${head}<div class="row" style="gap:6px">${typeof Watch !== 'undefined' ? `<button class="fwatch ${Watch.has(this.code) ? 'on' : ''}" id="sqWatch">${Watch.has(this.code) ? '★ 已追蹤' : '☆ 加入追蹤'}</button>` : ''}<button id="sqDrawer">即時面板</button></div></div>
       <div class="sgrid" style="margin-top:10px">
         ${kv('收盤價', k.close != null ? fmt(k.close, 2) : DASH, k.closeDate ? `${esc(k.closeDate)}${k.chg != null ? ` <span class="${cls(k.chg)}">${sgn(k.chg)}</span>` : ''}` : '')}
-        ${kv('本益比', k.pe != null ? fmt(k.pe, 2) + ' 倍' : DASH, '收盤價 ÷ 近四季 EPS')}
-        ${kv('股價淨值比', k.pb != null ? fmt(k.pb, 2) + ' 倍' : DASH, k.nav != null ? `每股淨值 ${fmt(k.nav, 2)} 元` : '')}
-        ${kv('殖利率', k.dy != null ? fmt(k.dy, 2) + '%' : DASH, k.cash1y != null ? `近一年現金股利 ${fmt(k.cash1y, 2)} 元` : '')}
-        ${kv('近四季 EPS', k.eps4 != null ? fmt(k.eps4, 2) + ' 元' : DASH, k.eps4Prev != null ? `前一年同期 ${fmt(k.eps4Prev, 2)} 元` : '')}
-        ${kv('近四季 ROE', k.roe4 != null ? fmt(k.roe4, 1) + '%' : DASH, '近四季淨利 ÷ 平均權益')}
-        ${kv(`${k.revLabel || '最新'}營收年增`, k.revYoy != null ? `<span class="${cls(k.revYoy)}">${sgn(k.revYoy, 1)}</span>` : DASH, k.rev != null ? yi(k.rev) + '元' : '')}
-        ${kv('最新一季毛利率', k.gm != null ? fmt(k.gm, 1) + '%' : DASH, k.season || '')}
+        ${kv('本益比', k.pe != null ? fmt(k.pe, 2) + ' 倍' : DASH, '收盤價 ÷ 近四季 EPS', 'pe-band')}
+        ${kv('股價淨值比', k.pb != null ? fmt(k.pb, 2) + ' 倍' : DASH, k.nav != null ? `每股淨值 ${fmt(k.nav, 2)} 元` : '', 'pb-band')}
+        ${kv('殖利率', k.dy != null ? fmt(k.dy, 2) + '%' : DASH, k.cash1y != null ? `近一年現金股利 ${fmt(k.cash1y, 2)} 元` : '', 'dividend-yield')}
+        ${kv('近四季 EPS', k.eps4 != null ? fmt(k.eps4, 2) + ' 元' : DASH, k.eps4Prev != null ? `前一年同期 ${fmt(k.eps4Prev, 2)} 元` : '', 'eps')}
+        ${kv('近四季 ROE', k.roe4 != null ? fmt(k.roe4, 1) + '%' : DASH, '近四季淨利 ÷ 平均權益', 'roe-roa')}
+        ${kv(`${k.revLabel || '最新'}營收年增`, k.revYoy != null ? `<span class="${cls(k.revYoy)}">${sgn(k.revYoy, 1)}</span>` : DASH, k.rev != null ? yi(k.rev) + '元' : '', 'monthly-revenue')}
+        ${kv('最新一季毛利率', k.gm != null ? fmt(k.gm, 1) + '%' : DASH, k.season || '', 'profit-margin')}
       </div>
       ${d.highlights.length ? `<ul class="sqhl">${d.highlights.map(h => `<li>${h}</li>`).join('')}</ul>` : ''}</div>
       <div class="card" id="sqAnalysis"></div>`;
     const w = $('sqWatch'); if (w) w.onclick = () => { const on = Watch.toggle(this.code); w.classList.toggle('on', on); w.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; };
     $('sqDrawer').onclick = () => openStock('TW', this.code);
+    el.querySelectorAll('[data-goto]').forEach(b => b.onclick = () => { this.item = b.dataset.goto; this.group = null; history.replaceState(null, '', '#' + this.hash()); this.renderPane(); $('sqAnalysis').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
     $('sqAnalysis').onclick = e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.g) { this.item = ITEMS.find(x => x.g === b.dataset.g).id; }
+      if (b.dataset.g) { this.group = b.dataset.g; this.item = ITEMS.find(x => x.g === b.dataset.g || x.also?.includes(b.dataset.g)).id; }
       else if (b.dataset.item) this.item = b.dataset.item;
       else if (b.dataset.range) this.range = Number(b.dataset.range);
       else if (b.dataset.per) this.per = b.dataset.per;
@@ -759,14 +789,16 @@ const StockPage = {
   renderPane() {
     const box = $('sqAnalysis'), d = this.state?.data; if (!box || !d) return;
     const it = ITEM[this.item] || ITEMS[0];
-    const sub = ITEMS.filter(x => x.g === it.g);
+    const grp = this.group && (it.g === this.group || it.also?.includes(this.group)) ? this.group : it.g;
+    const sub = ITEMS.filter(x => x.g === grp || x.also?.includes(grp));
     const n = this.range;
     const c = { d, range: n, per: this.per, chipErr: this.chipErr, qs: d.quarters.slice(-n * 4), ys: d.years.slice(-Math.max(n, 6)), ms: d.months.slice(-n * 12), ws: d.weeks.slice(-n * 52) };
+    c.river = kind => { d.rc = d.rc || {}; if (!d.rc[n]) d.rc[n] = StockData.rivers(c.ws); return d.rc[n][kind]; }; // 倍數線依所選期間（近 3／5／10 年）重算
     if (it.chips && !d.chips && !this.chipErr) this.loadChips(this.code);
     const ranged = it.g !== 'product' && !NORANGE.has(it.id);
     let html;
     try { html = d.isFin && NOFIN.has(it.id) ? '<p class="muted">金融業（銀行、保險、證券）的財報結構和一般公司不同，沒有存貨、流動資產等科目，現金流量也包含存放款與保險資金進出，所以這項指標不適用。</p>' : it.r(c); } catch (e) { console.error(e); html = `<p class="muted">這一項計算時出錯：${esc(e.message)}</p>`; }
-    box.innerHTML = `<div class="tabs sqgroups">${GROUPS.map(([g, l]) => `<button data-g="${g}" class="${it.g === g ? 'on' : ''}">${l}</button>`).join('')}</div>
+    box.innerHTML = `<div class="tabs sqgroups">${GROUPS.map(([g, l]) => `<button data-g="${g}" class="${grp === g ? 'on' : ''}">${l}</button>`).join('')}</div>
       <div class="sqsub">${sub.map(x => `<button data-item="${x.id}" class="${x.id === it.id ? 'on' : ''}">${esc(x.name)}${x.extra ? ' <span class="tiny">＋</span>' : ''}</button>`).join('')}</div>
       ${ranged ? `<div class="tabs sqrange">${[[3, '近 3 年'], [5, '近 5 年'], [10, '近 10 年']].map(([v, l]) => `<button data-range="${v}" class="${n === v ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}
       <div class="sqpane">${html}</div>`;
