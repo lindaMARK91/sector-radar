@@ -184,3 +184,17 @@ table.mini.wide th,table.mini.wide td{white-space:nowrap}
   .entries{flex-wrap:wrap;gap:6px}.entries button{white-space:nowrap;padding:5px 9px;font-size:.82rem}
   #sqForm{max-width:none!important;flex-basis:100%}
 }
+/* 個股查詢：財報狗式兩層選單 */
+.sqgroups{margin-bottom:8px}
+.sqsub{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.sqsub button{border:1px solid var(--border);background:#fff;border-radius:999px;padding:4px 12px;font-size:.92rem}
+.sqsub button.on{border-color:var(--accent);background:var(--accent);color:#fff}
+.sqrange,.sqper{margin:0 8px 8px 0}
+.sqpane h3{margin:6px 0 4px}
+.sqabout{margin-top:10px;padding-top:8px;border-top:1px dashed var(--border)}
+.sqabout p{margin:0 0 4px}
+.sqna{background:var(--soft);border:1px solid var(--border);border-radius:10px;padding:12px;margin-top:10px}
+.sqna p{margin:6px 0 0}
+.sqhl{margin:10px 0 0;padding-left:20px;line-height:1.7}
+.sqhl li{font-size:.95rem}
+@media (max-width:640px){.sqsub button{font-size:.88rem;padding:4px 10px}.sqgroups button{padding:5px 9px}}

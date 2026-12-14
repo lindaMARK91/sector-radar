@@ -50,3 +50,18 @@
 | 三大法人買賣超 | 證交所 `rwd/zh/fund/T86`（ALLBUT0999）、櫃買 `www/zh-tw/insti/dailyTrade` | 每個交易日下午 | 外資含外資自營商；自營商含自行買賣與避險；存成張 |
 
 做不到的項目：分點券商進出（證交所買賣日報表需要驗證碼）、多年歷史財報（公開資訊觀測站的歷史查詢頁拒絕雲端主機），財報只能從現在起每季累積。
+
+## 個股查詢頁（類財報狗，2026-12-14 新增）
+
+歷史資料由使用者的瀏覽器直接向 FinMind 開放資料 `https://api.finmindtrade.com/api/v4/data` 讀取（不需金鑰、允許跨網域；免費額度約每個 IP 每小時 300 次）。查一檔約 6 次請求，切到「董監與籌碼」的三大法人／外資持股／融資融券再多 3 次。
+
+| 資料集 | 用途 |
+|---|---|
+| `TaiwanStockFinancialStatements`（2011 起，單季） | 損益表、利潤比率、成長率、EPS（第四季與淨利對不上時以前三季比例估算並標「估」） |
+| `TaiwanStockBalanceSheet`（2011 起） | 資產與負債組成、每股淨值、週轉率、流速動比、金融借款、盈再率 |
+| `TaiwanStockCashFlowsStatement`（2011 起，年初累計數，前端換算單季） | 現金流量表、自由現金流、利息保障倍數、CROIC、F 分數、現金流折現 |
+| `TaiwanStockMonthRevenue`、`TaiwanStockPrice`、`TaiwanStockDividend` | 月營收、每週收盤、股利政策、殖利率、各種河流圖與評價模型 |
+| `TaiwanStockInstitutionalInvestorsBuySell`、`TaiwanStockMarginPurchaseShortSale`、`TaiwanStockShareholding` | 三大法人、融資融券、外資持股比率（按需讀取） |
+| 本站 `fund/<代號>.json` | 董監持股／質押月歷史、千張大戶週歷史（本站自行累積） |
+
+對照財報狗個股頁 8 大類 57 個子頁，做不到或只能部分做的：電子書（財報狗自製）、法說會（公開資訊觀測站擋外部讀取，只放連結）、營業費用拆解（免費資料只有費用總額）、分點籌碼（需驗證碼或付費）、產品組合／產品成長／銷貨地區／供應商／客戶（年報文字表格，無結構化免費資料）。董監持股與千張大戶的公開資料只有最新一期，歷史由本站開始收集後累積；FinMind 的 `TaiwanStockHoldingSharesPer`、`TaiwanStockMarketValue` 需付費等級。

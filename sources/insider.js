@@ -114,7 +114,8 @@ async function update() {
 function stats() {
   const uni = store.get('tw/universe');
   const shares = new Map((uni?.stocks || []).map(s => [s.code, s.shares]));
-  const months = store.list('tw/insider').slice(-2).map(k => store.get(k)).filter(Boolean);
+  const all = store.list('tw/insider').slice(-36).map(k => store.get(k)).filter(Boolean);
+  const months = all.slice(-2);
   const last = months.at(-1), prev = months.length > 1 ? months[0] : null;
   const pick = (m, code) => m?.tse?.[code] || m?.otc?.[code] || null;
   const divs = store.get('tw/dividends', {}), ex = store.get('tw/exdiv', {});
@@ -128,6 +129,8 @@ function stats() {
       dirPct: h ? pct(h[0]) : null, pledgePct: h && h[0] ? (h[1] / h[0]) * 100 : null, majorPct: h ? pct(h[2]) : null,
       dirChg: h && p && sh ? pct(h[0]) - pct(p[0]) : null, prevMonth: p ? prev.month : null,
       dividends: (divs[code] || []).slice(0, 8), exdiv: (ex[code] || []).slice(0, 6),
+      // 每月：[月份, 董監持股%, 質押%, 大股東持股%]（股數以目前發行股數換算）
+      history: all.map(m => { const x = pick(m, code); return x ? [m.month, pct(x[0]), x[0] ? (x[1] / x[0]) * 100 : null, pct(x[2])].map(v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)) : null; }).filter(Boolean),
     };
   }
   return { month: last?.month || null, prevMonth: prev?.month || null, stocks };
