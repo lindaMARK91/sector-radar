@@ -43,6 +43,9 @@
 |---|---|---|---|
 | 本益比／殖利率／股價淨值比（最新） | 證交所 OpenAPI `exchangeReport/BWIBBU_ALL`、櫃買 OpenAPI `tpex_mainboard_peratio_analysis` | 每個交易日 | 本益比用近四季 EPS，虧損為「-」 |
 | 本益比等歷史（每週一筆、近兩年） | 證交所 `rwd/zh/afterTrading/BWIBBU_d`、櫃買 `www/zh-tw/afterTrading/peQryDate` | 首次分批回補 | 每次請求間隔 6 秒；整週休市記在 `tw/val-empty` 不再重試 |
+| 董監持股與質押 | 證交所 OpenAPI `opendata/t187ap11_L`（CSV）、櫃買 OpenAPI `mopsfin_t187ap11_O` | 每月 | 董監含法人代表人，同名去重；比例＝持股 ÷ 已發行股數 |
+| 股利分派 | 證交所 OpenAPI `opendata/t187ap45_L` | 每日檢查 | 只有上市、近兩個股利年度；櫃買 `mopsfin_t187ap39_O` 已停更（停在 2021 年），不採用 |
+| 除權息預告 | 證交所 `exchangeReport/TWT48U_ALL`、櫃買 `tpex_exright_prepost` | 每日檢查 | 累積保存近兩年 |
 | 三大法人買賣超 | 證交所 `rwd/zh/fund/T86`（ALLBUT0999）、櫃買 `www/zh-tw/insti/dailyTrade` | 每個交易日下午 | 外資含外資自營商；自營商含自行買賣與避險；存成張 |
 
 做不到的項目：分點券商進出（證交所買賣日報表需要驗證碼）、多年歷史財報（公開資訊觀測站的歷史查詢頁拒絕雲端主機），財報只能從現在起每季累積。

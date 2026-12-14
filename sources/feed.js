@@ -188,6 +188,15 @@ function build({ fundamentals, rotation } = {}) {
     });
   }
 
+  // 6c) 股利：上市公司董事會決議（擬議）配息，依董事會日期
+  for (const [code, list] of Object.entries(store.get('tw/dividends', {}))) {
+    if (!info.has(code)) continue;
+    for (const e of list) {
+      if (!e.board || (!e.cash && !e.stock)) continue;
+      push({ d: e.board, t: null, c: code, k: 'div', h: `${e.y} 年${e.p === '年度' ? '度' : e.p}股利：現金 ${e.cash} 元${e.stock ? `、股票 ${e.stock} 元` : ''}`, x: e.prog, hot: 1 });
+    }
+  }
+
   // 6) 族群輪動：5 日相對強弱轉為領先、或名次大幅上升／下滑
   const v = rotation?.views?.['all-5'];
   // 只取名次變動最大的前 5 名上升、前 5 名下滑（變動至少 8 名），避免大盤急跌時每個族群都出現
@@ -202,7 +211,7 @@ function build({ fundamentals, rotation } = {}) {
   const names = Object.fromEntries([...info.values()].map(s => [s.code, [s.name, s.industry, s.market]]));
   return {
     generatedAt: new Date().toISOString(), from: start, to: end, count: ev.length, events: ev, names,
-    kinds: { ann: '重大訊息', rev: '月營收', fin: '財報', chip: '籌碼', tech: '技術面', sector: '族群' },
+    kinds: { ann: '重大訊息', rev: '月營收', fin: '財報', div: '股利', chip: '籌碼', tech: '技術面', sector: '族群' },
     basis: '動態由程式依官方資料自動產生，不代表投資建議。重大訊息、月營收、財報來自證交所／櫃買中心／公開資訊觀測站；籌碼來自集保結算所、三大法人買賣超與融資餘額；技術面依每日官方收盤（成交量 ≥ 500 張）；族群依本站族群輪動計算。',
     status: { announce: store.status('tw-announce'), financials: store.status('tw-financials') },
   };

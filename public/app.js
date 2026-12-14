@@ -428,8 +428,28 @@ function instSection(f) {
     <tr><td class="l">自營商</td><td class="num">${lot(n.d1)}</td><td class="num">${lot(n.d5)}</td><td class="num">${DASH}</td><td class="num">${DASH}</td></tr></tbody></table>
     ${h.length > 1 ? `<div class="ibar-row"><span class="tiny muted">外資</span>${bars(1)}</div><div class="ibar-row"><span class="tiny muted">投信</span>${bars(2)}</div><div class="tiny muted">近 ${h.length} 個交易日，紅色買超、綠色賣超</div>` : ''}`;
 }
+// 董監持股、質押與股利
+function insiderSection(f) {
+  const d = f.insider;
+  if (!d) return '<h4>董監持股與股利</h4><div class="muted small">— 尚無資料</div>';
+  const ym = m => m ? m.replace('-', '/') : DASH;
+  const pctB = (x, dd = 2) => x != null ? fmt(x, dd) + '%' : DASH;
+  const warn = d.pledgePct != null && d.pledgePct >= 30;
+  const divs = d.dividends || [], ex = d.exdiv || [];
+  const today = new Date().toISOString().slice(0, 10);
+  const up = ex.filter(x => x.date >= today).sort((a, b) => a.date.localeCompare(b.date));
+  return `<h4>董監持股與股利 <span class="tiny muted">董監資料 ${esc(ym(d.month))}</span></h4>
+    <div class="grid2"><div>董監持股比例<b>${pctB(d.dirPct)}</b>${d.dirChg != null ? `<span class="tiny muted">較 ${esc(ym(d.prevMonth))} ${sgn(d.dirChg, 2, ' 個百分點')}</span>` : '<span class="tiny muted">月變化從本站收錄後累積</span>'}</div>
+    <div>董監質押比例<b class="${warn ? 'up' : ''}">${pctB(d.pledgePct)}</b>${warn ? '<span class="badge err">質押偏高</span>' : '<span class="tiny muted">設質股數 ÷ 董監持股</span>'}</div>
+    ${d.majorPct ? `<div>持股 10% 以上大股東<b>${pctB(d.majorPct)}</b></div>` : ''}</div>
+    ${up.length ? `<div class="small" style="margin-top:8px">📅 即將除${esc(up[0].kind || '息')}：<b>${esc(up[0].date)}</b>${up[0].cash ? `，現金 ${fmt(up[0].cash, 4).replace(/0+$/, '').replace(/\.$/, '')} 元` : ''}${up[0].stockRatio ? `，配股率 ${up[0].stockRatio}` : ''}</div>` : ''}
+    ${divs.length ? `<table class="mini" style="margin-top:8px"><thead><tr><th class="l">股利所屬</th><th>現金（元）</th><th>股票（元）</th><th>董事會日期</th></tr></thead><tbody>${divs.map(x => `<tr><td class="l">${x.y} ${esc(x.p)}</td><td class="num">${fmt(x.cash, 2)}</td><td class="num">${x.stock ? fmt(x.stock, 2) : DASH}</td><td class="num">${esc(x.board || DASH)}</td></tr>`).join('')}</tbody></table>`
+      : `<div class="tiny muted" style="margin-top:6px">股利明細目前只有上市公司的開放資料（近兩個股利年度）；上櫃公司請看估值區的殖利率與上方除權息預告。</div>`}
+    ${ex.filter(x => x.date < today).length ? `<div class="tiny muted" style="margin-top:4px">近期除權息：${ex.filter(x => x.date < today).slice(0, 4).map(x => `${esc(x.date)} ${esc(x.kind)}${x.cash ? ' ' + fmt(x.cash, 2) + ' 元' : ''}`).join('｜')}</div>` : ''}
+    <div class="tiny muted">來源：證交所／櫃買中心董監事持股餘額明細（每月）、上市公司股利分派情形、除權息預告表。董監持股含法人代表人，同一法人占多席只算一次。</div>`;
+}
 function fundSection(f) {
-  return `<section>${valSection(f)}</section><section>${instSection(f)}</section><section>${fundSectionRest(f)}</section>`;
+  return `<section>${valSection(f)}</section><section>${instSection(f)}</section><section>${fundSectionRest(f)}</section><section>${insiderSection(f)}</section>`;
 }
 function fundSectionRest(f) {
   const r = f.revenue, t = f.tdcc;
@@ -565,7 +585,7 @@ const Watch = {
 };
 
 /* ---------- 個股動態 ---------- */
-const FEED_KIND = { ann: ['重大訊息', '#b45309'], rev: ['月營收', '#1d4ed8'], fin: ['財報', '#7c3aed'], chip: ['籌碼', '#0f766e'], tech: ['技術面', '#be123c'], sector: ['族群', '#15803d'], news: ['新聞', '#475569'] };
+const FEED_KIND = { ann: ['重大訊息', '#b45309'], rev: ['月營收', '#1d4ed8'], fin: ['財報', '#7c3aed'], div: ['股利', '#a16207'], chip: ['籌碼', '#0f766e'], tech: ['技術面', '#be123c'], sector: ['族群', '#15803d'], news: ['新聞', '#475569'] };
 const Feed = {
   data: null, news: null, tab: null, kind: 'all', q: '', shown: 80, unfold: new Set(),
   async open() {

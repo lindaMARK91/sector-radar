@@ -6,6 +6,7 @@ const { num, avg } = require('../lib/num');
 const tw = require('./tw');
 const valuation = require('./valuation');
 const inst = require('./inst');
+const insider = require('./insider');
 
 const REV_MONTHS = 36; // 回補與「創新高」比較的月數
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -157,15 +158,15 @@ function tdccStats() {
 // ---------- 網站資料（個股＋族群彙總） ----------
 function snapshot() {
   const uni = store.get('tw/universe');
-  const rev = revenueStats(), td = tdccStats(), vs = valuation.valStats(), is = inst.instStats();
+  const rev = revenueStats(), td = tdccStats(), vs = valuation.valStats(), is = inst.instStats(), ins = insider.stats();
   const rows = (uni?.stocks || []).map(s => {
-    const r = rev.stocks[s.code], t = td.stocks[s.code], v = vs.stocks[s.code], n = is.stocks[s.code];
+    const r = rev.stocks[s.code], t = td.stocks[s.code], v = vs.stocks[s.code], n = is.stocks[s.code], d = ins.stocks[s.code];
     return { code: s.code, name: s.name, market: s.market, sector: s.industry,
       yoy: r?.current ? r.yoy : null, mom: r?.current ? r.mom : null, cumYoy: r?.current ? r.cumYoy : null, rev: r?.current ? r.rev : null,
       newHigh: !!(r?.current && r.newHigh), highStreak: r?.current ? r.highStreak : 0, yoyStreak: r?.current ? r.yoyStreak : 0, revMonth: r?.month || null,
       bigPct: t?.bigPct ?? null, bigChg1: t?.bigChg1 ?? null, bigChg4: t?.bigChg4 ?? null, holders: t?.holders ?? null, holdersChg1: t?.holdersChg1 ?? null, holdersChg4: t?.holdersChg4 ?? null,
       pe: v?.pe.v ?? null, pePct: v?.pe.pct ?? null, pb: v?.pb.v ?? null, pbPct: v?.pb.pct ?? null, dy: v?.dy.v ?? null, dyPct: v?.dy.pct ?? null,
-      f1: n?.f1 ?? null, t1: n?.t1 ?? null, d1: n?.d1 ?? null, all1: n?.all1 ?? null, f5: n?.f5 ?? null, t5: n?.t5 ?? null, f20: n?.f20 ?? null, t20: n?.t20 ?? null, fS: n?.fS ?? null, tS: n?.tS ?? null };
+      f1: n?.f1 ?? null, t1: n?.t1 ?? null, d1: n?.d1 ?? null, all1: n?.all1 ?? null, f5: n?.f5 ?? null, t5: n?.t5 ?? null, f20: n?.f20 ?? null, t20: n?.t20 ?? null, fS: n?.fS ?? null, tS: n?.tS ?? null, dirPct: d?.dirPct ?? null, pledgePct: d?.pledgePct ?? null };
   });
   const bySector = new Map();
   for (const r of rows) { if (!bySector.has(r.sector)) bySector.set(r.sector, []); bySector.get(r.sector).push(r); }
@@ -190,11 +191,11 @@ function median(a) { const v = a.filter(x => x != null).sort((x, y) => x - y); r
 
 function stockDetail(code, snap) {
   const r = revenueStats().stocks[code] || null, t = tdccStats().stocks[code] || null;
-  const v = valuation.valStats().stocks[code] || null, n = inst.instStats().stocks[code] || null;
+  const v = valuation.valStats().stocks[code] || null, n = inst.instStats().stocks[code] || null, d = insider.stats().stocks[code] || null;
   const sn = snap || snapshot();
   const row = sn.rows.find(x => x.code === code);
   const sec = row ? sn.sectors.find(x => x.name === row.sector) : null;
-  return { revenue: r, tdcc: t, val: v, inst: n, peer: sec ? { sector: sec.name, count: sec.count, peMedian: sec.peMedian, pbMedian: sec.pbMedian, dyMedian: sec.dyMedian } : null };
+  return { revenue: r, tdcc: t, val: v, inst: n, insider: d, peer: sec ? { sector: sec.name, count: sec.count, peMedian: sec.peMedian, pbMedian: sec.pbMedian, dyMedian: sec.dyMedian } : null };
 }
 
 module.exports = { parseRevenueOpenapi, parseRevenueMops, parseTdcc, updateRevenue, updateTdcc, revenueStats, tdccStats, snapshot, stockDetail, rocYm, prevMonth };

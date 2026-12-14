@@ -15,6 +15,7 @@ const rotation = require('../sources/rotation');
 const feed = require('../sources/feed');
 const valuation = require('../sources/valuation');
 const inst = require('../sources/inst');
+const insider = require('../sources/insider');
 const podcasts = require('../sources/podcasts');
 const { toCsv } = require('../server');
 
@@ -97,13 +98,13 @@ function build() {
     const snap = fund.snapshot();
     const rd = v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
     write('api/fundamentals.json', { ...snap, rows: snap.rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, rd(v)]))), sectors: snap.sectors.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, rd(v)]))) });
-    const rs = fund.revenueStats(), ts = fund.tdccStats(), vs = valuation.valStats(), is = inst.instStats();
+    const rs = fund.revenueStats(), ts = fund.tdccStats(), vs = valuation.valStats(), is = inst.instStats(), ins = insider.stats();
     const secs = new Map(snap.sectors.map(x => [x.name, x]));
     const r2 = a => a.map(v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v));
     const roundVal = v => v && { ...Object.fromEntries(['pe', 'dy', 'pb'].map(k => [k, Object.fromEntries(Object.entries(v[k]).map(([a, b]) => [a, rd(b)]))])), history: v.history.map(r2) };
     for (const r of snap.rows) {
       const sec = secs.get(r.sector);
-      write(`api/fund/${r.code}.json`, { revenue: rs.stocks[r.code] || null, tdcc: ts.stocks[r.code] || null, fin: feed.finFor(r.code), val: roundVal(vs.stocks[r.code]), inst: is.stocks[r.code] || null,
+      write(`api/fund/${r.code}.json`, { revenue: rs.stocks[r.code] || null, tdcc: ts.stocks[r.code] || null, fin: feed.finFor(r.code), val: roundVal(vs.stocks[r.code]), inst: is.stocks[r.code] || null, insider: ins.stocks[r.code] ? Object.fromEntries(Object.entries(ins.stocks[r.code]).map(([k, v]) => [k, rd(v)])) : null,
         peer: sec ? { sector: sec.name, count: sec.count, peMedian: rd(sec.peMedian), pbMedian: rd(sec.pbMedian), dyMedian: rd(sec.dyMedian) } : null });
     }
   }
