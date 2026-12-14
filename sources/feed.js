@@ -60,37 +60,80 @@ function parseFinancials(rows) {
   return { season, stocks: out };
 }
 
+// 資產負債表（千元）：總資產、總負債、母公司權益、流動資產／負債、每股淨值
+function parseBalance(rows) {
+  const out = {}; let season = null;
+  const pick = (r, ...ks) => { for (const k of ks) { const v = num(r[k]); if (v != null) return v; } return null; };
+  for (const r of rows || []) {
+    const code = String(r['公司代號'] || r.SecuritiesCompanyCode || '').trim();
+    if (!tw.isCommon(code)) continue;
+    const y = Number(r['年度'] || r.Year) + 1911, s = Number(r['季別'] || r.Season);
+    if (!y || !s) continue;
+    season = season || `${y}Q${s}`;
+    out[code] = { assets: pick(r, '資產總計', '資產總額'), liab: pick(r, '負債總計', '負債總額'), equity: pick(r, '歸屬於母公司業主之權益合計', '歸屬於母公司業主權益合計', '歸屬於母公司業主之權益', '權益總計', '權益總額'), curA: pick(r, '流動資產'), curL: pick(r, '流動負債'), nav: pick(r, '每股參考淨值') };
+  }
+  return { season, stocks: out };
+}
+
 async function updateFinancials() {
-  const urls = [...FIN_KINDS.map(k => `https://openapi.twse.com.tw/v1/opendata/t187ap06_L_${k}`), ...FIN_KINDS.map(k => `https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap06_O_${k}`)];
-  const res = await Promise.allSettled(urls.map(u => request(u, { timeout: 40000, retries: 1 })));
-  const bySeason = new Map();
-  for (const r of res) if (r.status === 'fulfilled' && Array.isArray(r.value)) { const p = parseFinancials(r.value); if (p.season) bySeason.set(p.season, { ...(bySeason.get(p.season) || {}), ...p.stocks }); }
+  const inc = [...FIN_KINDS.map(k => `https://openapi.twse.com.tw/v1/opendata/t187ap06_L_${k}`), ...FIN_KINDS.map(k => `https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap06_O_${k}`)];
+  const bal = [...FIN_KINDS.map(k => `https://openapi.twse.com.tw/v1/opendata/t187ap07_L_${k}`), ...FIN_KINDS.map(k => `https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap07_O_${k}`)];
+  const get = urls => Promise.allSettled(urls.map(u => request(u, { timeout: 60000, retries: 1 })));
+  const [ri, rb] = [await get(inc), await get(bal)];
+  const bySeason = new Map(), bsBySeason = new Map();
+  for (const r of ri) if (r.status === 'fulfilled' && Array.isArray(r.value)) { const p = parseFinancials(r.value); if (p.season) bySeason.set(p.season, { ...(bySeason.get(p.season) || {}), ...p.stocks }); }
+  for (const r of rb) if (r.status === 'fulfilled' && Array.isArray(r.value)) { const p = parseBalance(r.value); if (p.season) bsBySeason.set(p.season, { ...(bsBySeason.get(p.season) || {}), ...p.stocks }); }
   if (!bySeason.size) throw new Error('財報 OpenAPI 沒有資料');
-  const d = today(); let added = 0;
+  const d = today(); let added = 0, balance = 0;
   for (const [season, stocks] of bySeason) {
     const key = `tw/fin/${season}`;
     const cur = store.get(key);
     const first = !cur; // 第一次收錄的季別：公布日不明，不產生事件
     const next = cur || { season, bootstrap: d, stocks: {} };
     for (const [code, v] of Object.entries(stocks)) { if (!next.stocks[code]) { next.stocks[code] = { ...v, seen: first ? null : d }; if (!first) added++; } else Object.assign(next.stocks[code], v); }
+    const bs = bsBySeason.get(season) || {};
+    for (const [code, v] of Object.entries(bs)) if (next.stocks[code]) { next.stocks[code].bs = v; balance++; }
     store.set(key, next);
   }
-  return { seasons: [...bySeason.keys()], companies: [...bySeason.values()].reduce((s, x) => s + Object.keys(x).length, 0), added };
+  return { seasons: [...bySeason.keys()], companies: [...bySeason.values()].reduce((s, x) => s + Object.keys(x).length, 0), balance, added };
 }
 
-// 最近一季財報（個股面板用）：累計數，可算毛利率、營益率；有前一季時換算單季 EPS
+// 財報趨勢（個股面板用）：每季的累計與單季數字、毛利率、營益率、淨利率、年化 ROE、負債比、流動比
+function loadSeasons(n = 12) { return store.list('tw/fin').slice(-n - 1).map(k => store.get(k)).filter(Boolean); }
+function finHistory(code, n = 12, seasons = loadSeasons(n)) {
+  const by = new Map(seasons.map(s => [s.season, s.stocks[code]]).filter(([, v]) => v));
+  const out = [];
+  for (const s of seasons) {
+    const v = by.get(s.season); if (!v) continue;
+    const [y, q] = s.season.split('Q').map(Number);
+    const prev = q > 1 ? by.get(`${y}Q${q - 1}`) : null;
+    const single = k => q === 1 ? v[k] : prev && v[k] != null && prev[k] != null ? v[k] - prev[k] : null; // 單季＝本季累計－上季累計
+    const qRev = single('rev'), qGross = single('gross'), qOp = single('op'), qNet = single('net');
+    const pct = (a, b) => (a != null && b ? r1(a / b * 100) : null);
+    const bs = v.bs || null;
+    out.push({ season: s.season, eps: v.eps, quarterEps: q === 1 ? v.eps : prev?.eps != null && v.eps != null ? Math.round((v.eps - prev.eps) * 100) / 100 : null,
+      rev: v.rev, qRev, grossMargin: pct(v.gross, v.rev), opMargin: v.gross == null ? null : pct(v.op, v.rev), netMargin: v.gross == null ? null : pct(v.net, v.rev), // 金融業沒有毛利、營收口徑不同，不算淨利率
+      qGrossMargin: pct(qGross, qRev), qOpMargin: v.gross == null ? null : pct(qOp, qRev), qNetMargin: v.gross == null ? null : pct(qNet, qRev),
+      roe: bs?.equity > 0 && v.net != null ? r1(v.net / bs.equity * 100 * 4 / q) : null, // 累計淨利年化 ÷ 期末母公司權益
+      debtRatio: bs?.assets ? r1(bs.liab / bs.assets * 100) : null, currentRatio: bs?.curL ? r1(bs.curA / bs.curL * 100) : null, nav: bs?.nav ?? null });
+  }
+  return out.slice(-n);
+}
+// 每家最新一季重點（盤後資料「財報」分頁用）
+function finLatestAll() {
+  const seasons = loadSeasons(2), out = {};
+  const codes = new Set(seasons.flatMap(x => Object.keys(x.stocks)));
+  for (const c of codes) { const l = finHistory(c, 1, seasons).at(-1); if (l) out[c] = l; }
+  return out;
+}
+// 最近一季財報（動態與舊版面板用）
 function finFor(code) {
-  const keys = store.list('tw/fin').slice(-6);
-  const seasons = keys.map(k => store.get(k)).filter(Boolean);
-  const cur = [...seasons].reverse().find(s => s.stocks[code]);
-  if (!cur) return null;
-  const v = cur.stocks[code];
-  const [y, q] = cur.season.split('Q').map(Number);
-  const prev = q > 1 ? seasons.find(s => s.season === `${y}Q${q - 1}`)?.stocks[code] : null;
-  return { season: cur.season, ...v, grossMargin: v.rev ? r1(v.gross / v.rev * 100) : null, opMargin: v.rev ? r1(v.op / v.rev * 100) : null, quarterEps: q === 1 ? v.eps : prev?.eps != null && v.eps != null ? Math.round((v.eps - prev.eps) * 100) / 100 : null };
+  const h = finHistory(code, 2); const last = h.at(-1);
+  if (!last) return null;
+  const raw = store.get(`tw/fin/${last.season}`)?.stocks[code] || {};
+  return { ...raw, ...last, history: finHistory(code) };
 }
 
-// ---------- 事件產生 ----------
 function build({ fundamentals, rotation } = {}) {
   const uni = store.get('tw/universe');
   const info = new Map((uni?.stocks || []).map(s => [s.code, s]));
@@ -217,4 +260,4 @@ function build({ fundamentals, rotation } = {}) {
   };
 }
 
-module.exports = { parseAnnouncements, updateAnnouncements, parseFinancials, updateFinancials, finFor, build, KEEP_DAYS };
+module.exports = { parseAnnouncements, updateAnnouncements, parseFinancials, parseBalance, updateFinancials, finFor, finHistory, finLatestAll, build, KEEP_DAYS };

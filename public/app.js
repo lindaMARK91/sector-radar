@@ -428,6 +428,21 @@ function instSection(f) {
     <tr><td class="l">自營商</td><td class="num">${lot(n.d1)}</td><td class="num">${lot(n.d5)}</td><td class="num">${DASH}</td><td class="num">${DASH}</td></tr></tbody></table>
     ${h.length > 1 ? `<div class="ibar-row"><span class="tiny muted">外資</span>${bars(1)}</div><div class="ibar-row"><span class="tiny muted">投信</span>${bars(2)}</div><div class="tiny muted">近 ${h.length} 個交易日，紅色買超、綠色賣超</div>` : ''}`;
 }
+// 財報：最新一季重點＋逐季趨勢表（從本站開始收錄的季別起累積）
+function finBlock(fin) {
+  if (!fin) return '';
+  const sea = x => x.replace('Q', ' Q');
+  const p1 = x => x != null ? fmt(x, 1) + '%' : DASH;
+  const h = fin.history || [];
+  return `<h4 style="margin-top:12px">財報 <span class="tiny muted">${esc(sea(fin.season))}（累計數）</span></h4>
+    <div class="grid2"><div>累計 EPS<b>${fin.eps != null ? fmt(fin.eps, 2) + ' 元' : DASH}</b>${fin.quarterEps != null ? `<span class="tiny muted">單季 ${fmt(fin.quarterEps, 2)} 元</span>` : ''}</div>
+    <div>毛利率／營益率／淨利率<b>${p1(fin.grossMargin)} / ${p1(fin.opMargin)} / ${p1(fin.netMargin)}</b></div>
+    <div>ROE（年化）<b>${p1(fin.roe)}</b><span class="tiny muted">累計淨利換算全年 ÷ 母公司權益</span></div>
+    <div>負債比<b>${p1(fin.debtRatio)}</b><span class="tiny muted">流動比 ${p1(fin.currentRatio)}｜每股淨值 ${fin.nav != null ? fmt(fin.nav, 2) + ' 元' : DASH}</span></div></div>
+    ${h.length >= 2 ? `<div class="scroll"><table class="mini" style="margin-top:8px"><thead><tr><th class="l">季別</th><th>單季 EPS</th><th>單季毛利率</th><th>單季營益率</th><th>ROE 年化</th><th>負債比</th></tr></thead><tbody>${h.slice().reverse().map(x => `<tr><td class="l">${esc(sea(x.season))}</td><td class="num">${x.quarterEps != null ? fmt(x.quarterEps, 2) : DASH}</td><td class="num">${p1(x.qGrossMargin)}</td><td class="num">${p1(x.qOpMargin)}</td><td class="num">${p1(x.roe)}</td><td class="num">${p1(x.debtRatio)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="tiny muted" style="margin-top:4px">逐季趨勢從 ${esc(sea(h[0]?.season || fin.season))} 開始累積，每季財報公布後自動多一列（下一季約在 3 月底前公布）。</div>`}
+    <div class="tiny muted">來源：證交所／櫃買中心綜合損益表、資產負債表開放資料。金融業沒有毛利、營收口徑不同，不計算毛利率、營益率與淨利率。</div>`;
+}
 // 董監持股、質押與股利
 function insiderSection(f) {
   const d = f.insider;
@@ -463,7 +478,7 @@ function fundSectionRest(f) {
     ${bars}${r?.note ? `<div class="tiny muted">公司說明：${esc(r.note)}</div>` : ''}
     <div class="grid2" style="margin-top:8px"><div>千張大戶比例<b>${t?.bigPct != null ? fmt(t.bigPct, 2) + '%' : DASH}</b><span class="tiny muted">週變化 ${t?.bigChg1 != null ? sgn(t.bigChg1, 2, ' 個百分點') : DASH}｜4 週 ${t?.bigChg4 != null ? sgn(t.bigChg4, 2, ' 個百分點') : DASH}</span></div>
     <div>股東人數<b>${t?.holders != null ? fmt(t.holders, 0) + ' 人' : DASH}</b><span class="tiny muted">週變化 ${sgn(t?.holdersChg1, 2)}｜4 週 ${sgn(t?.holdersChg4, 2)}</span></div></div>
-    ${f.fin ? `<div class="grid2" style="margin-top:8px"><div>${esc(f.fin.season.replace('Q', ' 年第 '))} 季累計 EPS<b>${f.fin.eps != null ? fmt(f.fin.eps, 2) + ' 元' : DASH}</b>${f.fin.quarterEps != null ? `<span class="tiny muted">單季 ${fmt(f.fin.quarterEps, 2)} 元</span>` : ''}</div><div>毛利率／營益率<b>${f.fin.grossMargin != null ? fmt(f.fin.grossMargin, 1) + '%' : DASH} / ${f.fin.opMargin != null ? fmt(f.fin.opMargin, 1) + '%' : DASH}</b><span class="tiny muted">累計數，來源：證交所／櫃買綜合損益表</span></div></div>` : ''}
+    ${finBlock(f.fin)}
     <div class="tiny muted">集保資料日 ${esc(t?.history?.at(-1)?.[0] || DASH)}。大戶比例上升、股東人數減少通常代表籌碼集中。月營收來源：證交所／櫃買中心、公開資訊觀測站。</div>`;
 }
 function closeDrawer() { $('overlay').classList.remove('open'); $('drawer').classList.remove('open'); $('drawer').setAttribute('aria-hidden', 'true'); }
@@ -854,6 +869,18 @@ const Post = {
         cols: [['pe', '本益比'], ['pePct', '本益比兩年位置（0%＝最低）'], ['pb', '股價淨值比'], ['pbPct', '淨值比兩年位置（0%＝最低）'], ['dy', '殖利率']],
         cells: r => `<td class="num">${fmt(r.pe, 2)}</td><td class="num">${pctTxt(r.pePct)}</td><td class="num">${fmt(r.pb, 2)}</td><td class="num">${pctTxt(r.pbPct)}</td><td class="num">${r.dy != null ? fmt(r.dy, 2) + '%' : DASH}</td>`,
       },
+      fin: {
+        meta: f.fin || {}, has: r => r.eps != null,
+        filters: [['all', '全部'], ['roe15', 'ROE 15% 以上'], ['gm40', '毛利率 40% 以上'], ['lowdebt', '負債比 30% 以下'], ['loss', '虧損']],
+        pass: { roe15: r => r.roe >= 15, gm40: r => r.gm >= 40, lowdebt: r => r.debt != null && r.debt <= 30, loss: r => r.eps < 0 },
+        sort: () => fs.filter === 'gm40' ? { key: 'gm', dir: -1 } : fs.filter === 'lowdebt' ? { key: 'debt', dir: 1 } : fs.filter === 'loss' ? { key: 'eps', dir: 1 } : { key: 'roe', dir: -1 },
+        head: m => `<span>財報季別 <b>${esc((m.season || DASH).replace('Q', ' Q'))}</b></span><span>已收錄 <b>${m.seasons ?? 0}</b> 季</span><span>最後成功 <b>${last(m.status)}</b></span>`,
+        secFilter: x => x.finCount, secSort: (a, b) => (b.roeMedian ?? -1e9) - (a.roeMedian ?? -1e9),
+        secHead: '<th>家數</th><th>ROE 中位數</th><th>毛利率中位數</th><th>營益率中位數</th><th>負債比中位數</th>',
+        secCells: x => `<td class="num">${x.finCount}</td><td class="num">${x.roeMedian != null ? fmt(x.roeMedian, 1) + '%' : DASH}</td><td class="num">${x.gmMedian != null ? fmt(x.gmMedian, 1) + '%' : DASH}</td><td class="num">${x.omMedian != null ? fmt(x.omMedian, 1) + '%' : DASH}</td><td class="num">${x.debtMedian != null ? fmt(x.debtMedian, 1) + '%' : DASH}</td>`,
+        cols: [['eps', '累計 EPS'], ['qEps', '單季 EPS'], ['roe', 'ROE 年化'], ['gm', '毛利率'], ['om', '營益率'], ['nm', '淨利率'], ['debt', '負債比']],
+        cells: r => { const p1 = x => x != null ? fmt(x, 1) + '%' : DASH; return `<td class="num ${r.eps < 0 ? 'down' : ''}">${fmt(r.eps, 2)}</td><td class="num">${r.qEps != null ? fmt(r.qEps, 2) : DASH}</td><td class="num">${p1(r.roe)}</td><td class="num">${p1(r.gm)}</td><td class="num">${p1(r.om)}</td><td class="num">${p1(r.nm)}</td><td class="num">${p1(r.debt)}</td>`; },
+      },
     };
     const c = CFG[kind], meta = c.meta;
     const pass = c.pass[fs.filter] || (() => true);
@@ -874,17 +901,17 @@ const Post = {
       <div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">#</th>${cols}</tr></thead><tbody>${rows.map((r, i) => `<tr><td class="l muted">${i + 1}</td><td class="l"><a href="#" data-stock="${esc(r.code)}">${esc(r.code)}</a></td><td class="l">${esc(r.name)}</td><td class="l small">${esc(r.sector)}</td>${c.cells(r)}</tr>`).join('') || '<tr><td colspan="13" class="l muted">沒有符合條件的個股</td></tr>'}</tbody></table></div>`;
   },
   render() {
-    const tabs = [['ratio', '擔保維持率'], ['totals', '融資餘額'], ['ranking', '融資維持率最低 TOP 100'], ['revenue', '月營收'], ['tdcc', '集保大戶'], ['inst', '三大法人'], ['val', '估值']];
+    const tabs = [['ratio', '擔保維持率'], ['totals', '融資餘額'], ['ranking', '融資維持率最低 TOP 100'], ['revenue', '月營收'], ['tdcc', '集保大戶'], ['inst', '三大法人'], ['val', '估值'], ['fin', '財報']];
     $('viewPost').innerHTML = `<div class="card"><div class="row spread"><h2>盤後資料</h2><div class="tabs" id="postTabs">${tabs.map(([v, l]) => `<button data-v="${v}" class="${this.tab === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div style="margin-top:10px">${this.tab === 'ratio' ? this.ratioTab() : this.tab === 'totals' ? this.totalsTab() : this.tab === 'ranking' ? this.rankingTab() : this.fundTab(this.tab)}</div></div>`;
     const v = $('viewPost');
     bindCharts(v);
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = e => { const b = e.target.closest('button'); if (b) fn(b.dataset.v); }; };
-    on('postTabs', async x => { this.tab = x; this.adminMsg = ''; if (['revenue', 'tdcc', 'inst', 'val'].includes(x) && !this.fund) { this.fund = await api('/api/fundamentals').catch(e => ({ error: e.message, rows: [], sectors: [] })); } if (['revenue', 'tdcc', 'inst', 'val'].includes(x)) this.fs = { sort: null, top: this.fs?.top }; this.render(); });
+    on('postTabs', async x => { this.tab = x; this.adminMsg = ''; if (['revenue', 'tdcc', 'inst', 'val', 'fin'].includes(x) && !this.fund) { this.fund = await api('/api/fundamentals').catch(e => ({ error: e.message, rows: [], sectors: [] })); } if (['revenue', 'tdcc', 'inst', 'val', 'fin'].includes(x)) this.fs = { sort: null, top: this.fs?.top }; this.render(); });
     on('fFilter', x => { this.fs.filter = x; this.fs.sort = null; this.render(); });
     on('fTop', x => { this.fs.top = Number(x); this.render(); });
     const fq = $('fq'); if (fq) fq.oninput = () => { this.fs.q = fq.value.trim(); const pos = fq.selectionStart; this.render(); const n = $('fq'); n.focus(); n.setSelectionRange(pos, pos); };
-    v.querySelectorAll('[data-fsort]').forEach(th => th.onclick = () => { const k = th.dataset.fsort; const cur = this.fs.sort; this.fs.sort = cur?.key === k ? { key: k, dir: -cur.dir } : { key: k, dir: ['code', 'name', 'sector', 'holdersChg1', 'holdersChg4', 'pe', 'pePct', 'pb', 'pbPct'].includes(k) ? 1 : -1 }; this.render(); });
+    v.querySelectorAll('[data-fsort]').forEach(th => th.onclick = () => { const k = th.dataset.fsort; const cur = this.fs.sort; this.fs.sort = cur?.key === k ? { key: k, dir: -cur.dir } : { key: k, dir: ['code', 'name', 'sector', 'holdersChg1', 'holdersChg4', 'pe', 'pePct', 'pb', 'pbPct', 'debt'].includes(k) ? 1 : -1 }; this.render(); });
     v.querySelectorAll('[data-fsector]').forEach(tr => tr.onclick = () => { this.fs.sector = this.fs.sector === tr.dataset.fsector ? null : tr.dataset.fsector; this.render(); });
     on('exEtf', x => { this.exEtf = x === '1'; this.render(); });
     on('range', x => { this.range = Number(x); this.render(); });

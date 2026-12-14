@@ -78,3 +78,20 @@ test('股利：上市股利分派情形合計現金與配股', () => {
   const x = ins.parseExTpex([{ ExRrightsExDividendDate: '1160105', SecuritiesCompanyCode: '5483', ExRrightsExDividend: '除息', CashDividend: '2.80000000', StockDividendRatio: '0.00000000' }]);
   assert.deepStrictEqual(x[0], { code: '5483', date: '2027-01-05', kind: '息', cash: 2.8, stockRatio: null });
 });
+
+test('財報：資產負債表、單季換算、年化 ROE 與負債比', () => {
+  const feed = require('../sources/feed');
+  const b = feed.parseBalance([{ 年度: '115', 季別: '3', 公司代號: '2330', 資產總計: '1000', 負債總計: '300', 歸屬於母公司業主之權益合計: '690', 權益總計: '700', 流動資產: '500', 流動負債: '200', 每股參考淨值: '269.85' }]);
+  assert.equal(b.season, '2026Q3');
+  assert.deepStrictEqual(b.stocks['2330'], { assets: 1000, liab: 300, equity: 690, curA: 500, curL: 200, nav: 269.85 });
+  store.set('tw/fin/2026Q2', { season: '2026Q2', stocks: { 7777: { rev: 200, gross: 80, op: 40, net: 30, eps: 3 } } });
+  store.set('tw/fin/2026Q3', { season: '2026Q3', stocks: { 7777: { rev: 330, gross: 140, op: 70, net: 54, eps: 5.4, bs: { assets: 1000, liab: 400, equity: 600, curA: 300, curL: 150, nav: 20 } } } });
+  const h = feed.finHistory('7777');
+  const q3 = h.at(-1);
+  assert.equal(q3.quarterEps, 2.4);
+  assert.equal(q3.qGrossMargin, 46.2); // (140-80)/(330-200)
+  assert.equal(q3.roe, 12); // 54/600*100*4/3
+  assert.equal(q3.debtRatio, 40);
+  assert.equal(q3.currentRatio, 200);
+  assert.equal(feed.finLatestAll()['7777'].roe, 12);
+});

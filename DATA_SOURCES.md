@@ -46,6 +46,7 @@
 | 董監持股與質押 | 證交所 OpenAPI `opendata/t187ap11_L`（CSV）、櫃買 OpenAPI `mopsfin_t187ap11_O` | 每月 | 董監含法人代表人，同名去重；比例＝持股 ÷ 已發行股數 |
 | 股利分派 | 證交所 OpenAPI `opendata/t187ap45_L` | 每日檢查 | 只有上市、近兩個股利年度；櫃買 `mopsfin_t187ap39_O` 已停更（停在 2021 年），不採用 |
 | 除權息預告 | 證交所 `exchangeReport/TWT48U_ALL`、櫃買 `tpex_exright_prepost` | 每日檢查 | 累積保存近兩年 |
+| 資產負債表（逐季累積） | 證交所 OpenAPI `opendata/t187ap07_L_{ci,basi,bd,fh,ins,mim}`、櫃買 `mopsfin_t187ap07_O_*` | 每季 | 與綜合損益表存在同一季別；ROE 年化、負債比、流動比 |
 | 三大法人買賣超 | 證交所 `rwd/zh/fund/T86`（ALLBUT0999）、櫃買 `www/zh-tw/insti/dailyTrade` | 每個交易日下午 | 外資含外資自營商；自營商含自行買賣與避險；存成張 |
 
 做不到的項目：分點券商進出（證交所買賣日報表需要驗證碼）、多年歷史財報（公開資訊觀測站的歷史查詢頁拒絕雲端主機），財報只能從現在起每季累積。
