@@ -13,6 +13,8 @@ const margin = require('../sources/margin');
 const fund = require('../sources/fundamentals');
 const rotation = require('../sources/rotation');
 const feed = require('../sources/feed');
+const valuation = require('../sources/valuation');
+const inst = require('../sources/inst');
 const podcasts = require('../sources/podcasts');
 const { toCsv } = require('../server');
 
@@ -95,8 +97,15 @@ function build() {
     const snap = fund.snapshot();
     const rd = v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
     write('api/fundamentals.json', { ...snap, rows: snap.rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, rd(v)]))), sectors: snap.sectors.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, rd(v)]))) });
-    const rs = fund.revenueStats(), ts = fund.tdccStats();
-    for (const r of snap.rows) write(`api/fund/${r.code}.json`, { revenue: rs.stocks[r.code] || null, tdcc: ts.stocks[r.code] || null, fin: feed.finFor(r.code) });
+    const rs = fund.revenueStats(), ts = fund.tdccStats(), vs = valuation.valStats(), is = inst.instStats();
+    const secs = new Map(snap.sectors.map(x => [x.name, x]));
+    const r2 = a => a.map(v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v));
+    const roundVal = v => v && { ...Object.fromEntries(['pe', 'dy', 'pb'].map(k => [k, Object.fromEntries(Object.entries(v[k]).map(([a, b]) => [a, rd(b)]))])), history: v.history.map(r2) };
+    for (const r of snap.rows) {
+      const sec = secs.get(r.sector);
+      write(`api/fund/${r.code}.json`, { revenue: rs.stocks[r.code] || null, tdcc: ts.stocks[r.code] || null, fin: feed.finFor(r.code), val: roundVal(vs.stocks[r.code]), inst: is.stocks[r.code] || null,
+        peer: sec ? { sector: sec.name, count: sec.count, peMedian: rd(sec.peMedian), pbMedian: rd(sec.pbMedian), dyMedian: rd(sec.dyMedian) } : null });
+    }
   }
   const rk = store.get('margin/ranking') || { rows: [] };
   write('api/margin-ranking.json', { ...rk, log: store.get('margin/ranking-log', []).slice(0, 20), status: store.status('margin-ranking'), note: '個股推估維持率＝收盤價／（推估融資成本×融資成數），與券商整戶擔保維持率（整戶擔保品市值／整戶融資金額）不同，僅供參考' });

@@ -5,6 +5,8 @@ const store = require('../lib/store');
 const { num, avg } = require('../lib/num');
 const time = require('../lib/time');
 const tw = require('./tw');
+const { volumeLots: instVolume } = require('./inst');
+const sgn0 = n => (n > 0 ? '+' : '') + Number(n || 0).toLocaleString('zh-TW');
 
 const KEEP_DAYS = 21;
 const today = () => time.parts(new Date(), time.ZONES.TW).date;
@@ -166,6 +168,26 @@ function build({ fundamentals, rotation } = {}) {
     }
   }
 
+  // 6b) 三大法人：投信連續買超滿 3 天（期間合計 ≥ 1,000 張）或滿 10 天；外資單日買賣超 ≥ 3,000 張且占成交量 ≥ 30%
+  {
+    const days = store.list('tw/inst').slice(-25).map(k => store.get(k)).filter(Boolean);
+    const run = new Map(); // code -> [連續天數, 合計]
+    days.forEach((day, i) => {
+      const recent = i >= days.length - 10;
+      const vol = recent ? instVolume(day.d) : null;
+      for (const src of [day.tse, day.otc]) for (const [code, [f, t]] of Object.entries(src || {})) {
+        if (!info.has(code)) continue;
+        const [n, sum] = run.get(code) || [0, 0];
+        const nn = t > 0 ? (n > 0 ? n + 1 : 1) : 0, ns = t > 0 ? (n > 0 ? sum + t : t) : 0;
+        run.set(code, [nn, ns]);
+        if (!recent) continue;
+        if ((nn === 3 && ns >= 1000) || nn === 10) push({ d: day.d, t: '16:30', c: code, k: 'chip', h: `投信連續買超 ${nn} 天，合計 ${ns.toLocaleString('zh-TW')} 張`, x: `今日投信買超 ${t.toLocaleString('zh-TW')} 張；外資 ${sgn0(f)} 張`, hot: ns >= 2000 || nn === 10 ? 1 : 0 });
+        const v = vol(code);
+        if (v && Math.abs(f) >= 3000 && Math.abs(f) / v >= 0.3) push({ d: day.d, t: '16:30', c: code, k: 'chip', h: `外資${f > 0 ? '買超' : '賣超'} ${Math.abs(f).toLocaleString('zh-TW')} 張，占成交量 ${Math.round(Math.abs(f) / v * 100)}%`, x: `投信 ${sgn0(t)} 張；成交量 ${Math.round(v).toLocaleString('zh-TW')} 張`, hot: Math.abs(f) / v >= 0.4 || Math.abs(f) >= 10000 ? 1 : 0 });
+      }
+    });
+  }
+
   // 6) 族群輪動：5 日相對強弱轉為領先、或名次大幅上升／下滑
   const v = rotation?.views?.['all-5'];
   // 只取名次變動最大的前 5 名上升、前 5 名下滑（變動至少 8 名），避免大盤急跌時每個族群都出現
@@ -181,7 +203,7 @@ function build({ fundamentals, rotation } = {}) {
   return {
     generatedAt: new Date().toISOString(), from: start, to: end, count: ev.length, events: ev, names,
     kinds: { ann: '重大訊息', rev: '月營收', fin: '財報', chip: '籌碼', tech: '技術面', sector: '族群' },
-    basis: '動態由程式依官方資料自動產生，不代表投資建議。重大訊息、月營收、財報來自證交所／櫃買中心／公開資訊觀測站；籌碼來自集保結算所與融資餘額；技術面依每日官方收盤（成交量 ≥ 500 張）；族群依本站族群輪動計算。',
+    basis: '動態由程式依官方資料自動產生，不代表投資建議。重大訊息、月營收、財報來自證交所／櫃買中心／公開資訊觀測站；籌碼來自集保結算所、三大法人買賣超與融資餘額；技術面依每日官方收盤（成交量 ≥ 500 張）；族群依本站族群輪動計算。',
     status: { announce: store.status('tw-announce'), financials: store.status('tw-financials') },
   };
 }

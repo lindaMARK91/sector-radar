@@ -36,3 +36,13 @@
 | 月營收（最新月） | 證交所 OpenAPI `t187ap05_L`、櫃買 OpenAPI `mopsfin_t187ap05_O` | 每天 08:30、18:10（台灣） | 每月 10 日前陸續公布 |
 | 月營收（歷史回補 36 個月） | 公開資訊觀測站 `mopsov.twse.com.tw/nas/t21/{sii,otc}/t21sc03_YYY_M_0.html` | 缺月份時自動補 | 用於「創新高」與連續月數 |
 | 集保股權分散 | 集保結算所開放資料 `opendata.tdcc.com.tw/getOD.ashx?id=1-5` | 每天 10:00、20:30 檢查 | 只提供最新一週；週變化自本站收錄起累積 |
+
+## 估值與三大法人（2026-12-14 新增）
+
+| 資料 | 來源 | 頻率 | 備註 |
+|---|---|---|---|
+| 本益比／殖利率／股價淨值比（最新） | 證交所 OpenAPI `exchangeReport/BWIBBU_ALL`、櫃買 OpenAPI `tpex_mainboard_peratio_analysis` | 每個交易日 | 本益比用近四季 EPS，虧損為「-」 |
+| 本益比等歷史（每週一筆、近兩年） | 證交所 `rwd/zh/afterTrading/BWIBBU_d`、櫃買 `www/zh-tw/afterTrading/peQryDate` | 首次分批回補 | 每次請求間隔 6 秒；整週休市記在 `tw/val-empty` 不再重試 |
+| 三大法人買賣超 | 證交所 `rwd/zh/fund/T86`（ALLBUT0999）、櫃買 `www/zh-tw/insti/dailyTrade` | 每個交易日下午 | 外資含外資自營商；自營商含自行買賣與避險；存成張 |
+
+做不到的項目：分點券商進出（證交所買賣日報表需要驗證碼）、多年歷史財報（公開資訊觀測站的歷史查詢頁拒絕雲端主機），財報只能從現在起每季累積。

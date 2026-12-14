@@ -4,6 +4,8 @@ const { request } = require('../lib/http');
 const store = require('../lib/store');
 const { num, avg } = require('../lib/num');
 const tw = require('./tw');
+const valuation = require('./valuation');
+const inst = require('./inst');
 
 const REV_MONTHS = 36; // 回補與「創新高」比較的月數
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -155,31 +157,44 @@ function tdccStats() {
 // ---------- 網站資料（個股＋族群彙總） ----------
 function snapshot() {
   const uni = store.get('tw/universe');
-  const rev = revenueStats(), td = tdccStats();
+  const rev = revenueStats(), td = tdccStats(), vs = valuation.valStats(), is = inst.instStats();
   const rows = (uni?.stocks || []).map(s => {
-    const r = rev.stocks[s.code], t = td.stocks[s.code];
+    const r = rev.stocks[s.code], t = td.stocks[s.code], v = vs.stocks[s.code], n = is.stocks[s.code];
     return { code: s.code, name: s.name, market: s.market, sector: s.industry,
       yoy: r?.current ? r.yoy : null, mom: r?.current ? r.mom : null, cumYoy: r?.current ? r.cumYoy : null, rev: r?.current ? r.rev : null,
       newHigh: !!(r?.current && r.newHigh), highStreak: r?.current ? r.highStreak : 0, yoyStreak: r?.current ? r.yoyStreak : 0, revMonth: r?.month || null,
-      bigPct: t?.bigPct ?? null, bigChg1: t?.bigChg1 ?? null, bigChg4: t?.bigChg4 ?? null, holders: t?.holders ?? null, holdersChg1: t?.holdersChg1 ?? null, holdersChg4: t?.holdersChg4 ?? null };
+      bigPct: t?.bigPct ?? null, bigChg1: t?.bigChg1 ?? null, bigChg4: t?.bigChg4 ?? null, holders: t?.holders ?? null, holdersChg1: t?.holdersChg1 ?? null, holdersChg4: t?.holdersChg4 ?? null,
+      pe: v?.pe.v ?? null, pePct: v?.pe.pct ?? null, pb: v?.pb.v ?? null, pbPct: v?.pb.pct ?? null, dy: v?.dy.v ?? null, dyPct: v?.dy.pct ?? null,
+      f1: n?.f1 ?? null, t1: n?.t1 ?? null, d1: n?.d1 ?? null, all1: n?.all1 ?? null, f5: n?.f5 ?? null, t5: n?.t5 ?? null, f20: n?.f20 ?? null, t20: n?.t20 ?? null, fS: n?.fS ?? null, tS: n?.tS ?? null };
   });
   const bySector = new Map();
   for (const r of rows) { if (!bySector.has(r.sector)) bySector.set(r.sector, []); bySector.get(r.sector).push(r); }
-  const median = a => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
+  const sum = a => { const v = a.filter(x => x != null); return v.length ? v.reduce((x, y) => x + y, 0) : null; };
   const sectors = [...bySector.entries()].map(([name, m]) => {
     const reported = m.filter(x => x.yoy != null);
-    return { name, count: m.length, reported: reported.length, yoyMedian: median(reported.map(x => x.yoy)), yoyPositive: reported.filter(x => x.yoy > 0).length, newHighs: m.filter(x => x.newHigh).length, streak3: m.filter(x => x.highStreak >= 3).length, bigChg1Avg: avg(m.map(x => x.bigChg1)), holdersChg1Avg: avg(m.map(x => x.holdersChg1)) };
+    return { name, count: m.length, reported: reported.length, yoyMedian: median(reported.map(x => x.yoy)), yoyPositive: reported.filter(x => x.yoy > 0).length, newHighs: m.filter(x => x.newHigh).length, streak3: m.filter(x => x.highStreak >= 3).length, bigChg1Avg: avg(m.map(x => x.bigChg1)), holdersChg1Avg: avg(m.map(x => x.holdersChg1)),
+      peMedian: median(m.map(x => x.pe)), pbMedian: median(m.map(x => x.pb)), dyMedian: median(m.map(x => x.dy)), pePctMedian: median(m.map(x => x.pePct)),
+      f1Sum: sum(m.map(x => x.f1)), t1Sum: sum(m.map(x => x.t1)), f5Sum: sum(m.map(x => x.f5)), t5Sum: sum(m.map(x => x.t5)), fBuy: m.filter(x => x.f1 > 0).length, tBuy: m.filter(x => x.t1 > 0).length };
   }).sort((a, b) => (b.yoyMedian ?? -1e9) - (a.yoyMedian ?? -1e9));
   return {
     revenue: { month: rev.month, months: rev.months, reported: rows.filter(r => r.yoy != null).length, newHighs: rows.filter(r => r.newHigh).length, basis: `月營收年增率＝當月營收對去年同月；創新高＝當月營收高於前 ${REV_MONTHS - 1} 個月（至少需 12 個月資料）；連續創新高＝連續幾個月都創新高。每月 10 日前陸續公布，未公布者顯示「—」。`, status: store.status('tw-revenue') },
     tdcc: { date: td.date, prevDate: td.prevDate, date4: td.date4, weeks: td.weeks, basis: '千張大戶＝持股 1,000,001 股以上；比例為占集保庫存數；股東人數為集保合計人數。集保結算所每週公布前一週五資料，開放資料只提供最新一週，週變化從本站開始收錄後累積。', status: store.status('tw-tdcc') },
+    val: { date: vs.date, from: vs.from, weeks: vs.weeks, basis: VAL_BASIS, status: store.status('tw-valuation') },
+    inst: { date: is.date, days: is.days, basis: INST_BASIS, status: store.status('tw-inst') },
     rows, sectors,
   };
 }
+const VAL_BASIS = '本益比＝收盤價 ÷ 近四季 EPS（虧損不計算）；股價淨值比＝收盤價 ÷ 每股淨值；殖利率＝近一年現金股利 ÷ 收盤價。資料來自證交所與櫃買中心每日公布。兩年位置＝目前數值在過去兩年每週資料中的百分位，0% 是兩年最低、100% 是兩年最高；本益比與淨值比越低越便宜，殖利率越高越便宜。至少需 20 週資料才計算位置。';
+const INST_BASIS = '三大法人買賣超＝買進減賣出，單位張；外資含外資自營商，自營商含自行買賣與避險。連續天數正數為連續買超、負數為連續賣超。資料來自證交所與櫃買中心，每個交易日下午公布。';
+function median(a) { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; }
 
-function stockDetail(code) {
+function stockDetail(code, snap) {
   const r = revenueStats().stocks[code] || null, t = tdccStats().stocks[code] || null;
-  return { revenue: r, tdcc: t };
+  const v = valuation.valStats().stocks[code] || null, n = inst.instStats().stocks[code] || null;
+  const sn = snap || snapshot();
+  const row = sn.rows.find(x => x.code === code);
+  const sec = row ? sn.sectors.find(x => x.name === row.sector) : null;
+  return { revenue: r, tdcc: t, val: v, inst: n, peer: sec ? { sector: sec.name, count: sec.count, peMedian: sec.peMedian, pbMedian: sec.pbMedian, dyMedian: sec.dyMedian } : null };
 }
 
 module.exports = { parseRevenueOpenapi, parseRevenueMops, parseTdcc, updateRevenue, updateTdcc, revenueStats, tdccStats, snapshot, stockDetail, rocYm, prevMonth };

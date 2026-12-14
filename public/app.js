@@ -380,16 +380,58 @@ async function openStock(market, code) {
       <section><h4>近期漲幅</h4><div class="grid2"><div>5 日<b class="${cls(t.return5)}">${sgn(t.return5)}</b></div><div>20 日<b class="${cls(t.return20)}">${sgn(t.return20)}</b></div><div>60 日<b class="${cls(t.return60)}">${sgn(t.return60)}</b></div>
         <div>同族群排名<b>${s.sectorRank?.rank ? `${s.sectorRank.rank} / ${s.sectorRank.of}` : DASH}</b><span class="tiny muted">${esc(s.sectorRank?.sector || '')}</span></div></div></section>
       <section><h4>相對市場表現</h4><div class="grid2"><div>個股當日<b class="${cls(s.relative?.dayChange)}">${sgn(s.relative?.dayChange)}</b></div><div>市場平均<b class="${cls(s.relative?.marketAverage)}">${sgn(s.relative?.marketAverage)}</b></div><div>相對強弱<b class="${cls(s.relative?.vsMarket)}">${sgn(s.relative?.vsMarket, 2, ' 個百分點')}</b></div></div></section>
-      ${market === 'TW' ? '<section id="fundBox"><h4>月營收與集保籌碼</h4><div class="muted small">載入中…</div></section>' : ''}
+      ${market === 'TW' ? '<div id="fundBox"><section><h4>估值、法人、月營收與集保</h4><div class="muted small">載入中…</div></section></div>' : ''}
       <section><h4>相關公告</h4>${s.announcements?.items?.length ? s.announcements.items.map(a => `<div class="small">${esc(a.date)}｜${esc(a.title)}</div>`).join('') + `<div class="tiny muted">${esc(s.announcements.source)}</div>` : `<div class="muted small">${DASH} ${esc(s.announcements?.note || s.announcements?.error || '近期無公告')}</div>`}</section>
       <section><h4>相關消息</h4>${s.news?.length ? s.news.map(n => `<div class="small"><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="tiny muted">${esc(n.source)} · ${new Date(n.publishedAt).toLocaleString('zh-TW', { hour12: false })}</span></div>`).join('') : `<div class="muted small">${DASH}</div>`}<div class="tiny muted">${esc(s.newsMatch)}</div></section>
       <section><a href="https://www.tradingview.com/symbols/${esc(tvSym.replace(':', '-'))}/" target="_blank" rel="noopener">在 TradingView 開啟</a></section>`;
     const dw = $('drWatch'); if (dw) dw.onclick = () => { const on = Watch.toggle(code); dw.classList.toggle('on', on); dw.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; if (state.view === 'feed') Feed.render(); };
-    if (market === 'TW') api(`/api/fundamentals/stock?code=${encodeURIComponent(code)}`).then(f => { const b = $('fundBox'); if (b) b.innerHTML = fundSection(f); }).catch(() => { const b = $('fundBox'); if (b) b.innerHTML = `<h4>月營收與集保籌碼</h4><div class="muted small">${DASH}</div>`; });
+    if (market === 'TW') api(`/api/fundamentals/stock?code=${encodeURIComponent(code)}`).then(f => { const b = $('fundBox'); if (b) b.innerHTML = fundSection(f); }).catch(() => { const b = $('fundBox'); if (b) b.innerHTML = `<section><h4>估值、法人、月營收與集保</h4><div class="muted small">${DASH}</div></section>`; });
     if (s.staticSite) { const box = $('tvMini'); const sc = document.createElement('script'); sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js'; sc.async = true; sc.textContent = JSON.stringify({ symbol: tvSym, width: '100%', height: 220, locale: 'zh_TW', dateRange: '1D', colorTheme: 'light', isTransparent: true, autosize: true }); box.appendChild(sc); }
   } catch (e) { dr.innerHTML = `<button class="close" onclick="closeDrawer()">關閉</button><p>查詢失敗：${esc(e.message)}</p>`; }
 }
+// 估值：目前值、兩年位置條、族群比較、本益比走勢
+function valSection(f) {
+  const v = f.val, peer = f.peer;
+  if (!v) return '<h4>估值</h4><div class="muted small">— 尚無本益比資料（ETF、新上市或資料未公布）</div>';
+  const item = (label, m, unit, d, cheapIsHigh, peerMed) => {
+    const cheap = m?.pct == null ? null : cheapIsHigh ? m.pct : 100 - m.pct; // 比過去兩年幾 % 的時間便宜
+    const left = cheap == null ? null : 100 - cheap; // 條：左便宜、右昂貴
+    return `<div class="vitem"><span class="small muted">${label}</span><b>${m?.v != null ? fmt(m.v, d) + unit : DASH}</b>
+      <div class="pbar" title="左邊便宜、右邊昂貴">${left != null ? `<i style="left:${left.toFixed(1)}%"></i>` : ''}</div>
+      <span class="tiny muted">${cheap != null ? `比過去兩年 <b class="ink">${Math.round(cheap)}%</b> 的時間便宜` : m?.v == null ? (label === '本益比' ? '虧損或無盈餘，不計算' : '無資料') : `累積中（需 20 週，現有 ${m.n} 週）`}</span>
+      <span class="tiny muted">兩年區間 ${m?.min != null ? `${fmt(m.min, d)}–${fmt(m.max, d)}` : DASH}${peerMed != null ? `｜族群中位數 ${fmt(peerMed, d)}` : ''}</span></div>`;
+  };
+  const h = (v.history || []).filter(x => x[1] != null);
+  let chart = '';
+  if (h.length >= 4) {
+    const W = 300, H = 64, ys = h.map(x => x[1]), lo = Math.min(...ys), hi = Math.max(...ys), sp = hi - lo || 1;
+    const px = i => (i / (h.length - 1)) * W, py = y => H - 4 - ((y - lo) / sp) * (H - 8);
+    const med = v.pe.med;
+    chart = `<div class="vchart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#6366f1" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${h.map((x, i) => px(i).toFixed(1) + ',' + py(x[1]).toFixed(1)).join(' ')}"/>${med != null ? `<line x1="0" x2="${W}" y1="${py(med).toFixed(1)}" y2="${py(med).toFixed(1)}" stroke="#94a3b8" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ''}</svg>
+      <div class="tiny muted row spread"><span>${esc(h[0][0])}</span><span>本益比每週走勢（虛線為中位數 ${fmt(med, 1)} 倍）</span><span>${esc(h.at(-1)[0])}</span></div></div>`;
+  }
+  return `<h4>估值 <span class="tiny muted">資料日 ${esc(v.history?.at(-1)?.[0] || DASH)}${peer ? `｜同族群：${esc(peer.sector)} ${peer.count} 檔` : ''}</span></h4>
+    <div class="vgrid">${item('本益比', v.pe, ' 倍', 2, false, peer?.peMedian)}${item('股價淨值比', v.pb, ' 倍', 2, false, peer?.pbMedian)}${item('殖利率', v.dy, '%', 2, true, peer?.dyMedian)}</div>${chart}`;
+}
+// 三大法人：今日、5 日、20 日、連續天數＋近 20 日長條
+function instSection(f) {
+  const n = f.inst;
+  if (!n) return '<h4>三大法人</h4><div class="muted small">— 尚無資料</div>';
+  const lot = x => x == null ? DASH : `<span class="${cls(x)}">${x > 0 ? '+' : ''}${x.toLocaleString('zh-TW')}</span>`;
+  const st = s => !s ? DASH : `<span class="${cls(s)}">連 ${Math.abs(s)} ${s > 0 ? '買' : '賣'}</span>`;
+  const h = n.history || [];
+  const bars = i => { const mx = Math.max(1, ...h.map(x => Math.abs(x[i] || 0))); return `<div class="ibars">${h.map(x => { const val = x[i] || 0, ht = Math.abs(val) / mx * 26; return `<div title="${esc(x[0])}：${val > 0 ? '+' : ''}${val.toLocaleString('zh-TW')} 張"><span class="${val >= 0 ? 'pos' : 'neg'}" style="height:${Math.max(val ? 1 : 0, ht).toFixed(1)}px;${val >= 0 ? 'bottom:50%' : 'top:50%'}"></span></div>`; }).join('')}</div>`; };
+  return `<h4>三大法人買賣超（張） <span class="tiny muted">資料日 ${esc(h.at(-1)?.[0] || DASH)}</span></h4>
+    <table class="mini"><thead><tr><th class="l"></th><th>今日</th><th>近 5 日</th><th>近 20 日</th><th>連續</th></tr></thead><tbody>
+    <tr><td class="l">外資</td><td class="num">${lot(n.f1)}</td><td class="num">${lot(n.f5)}</td><td class="num">${lot(n.f20)}</td><td class="num">${st(n.fS)}</td></tr>
+    <tr><td class="l">投信</td><td class="num">${lot(n.t1)}</td><td class="num">${lot(n.t5)}</td><td class="num">${lot(n.t20)}</td><td class="num">${st(n.tS)}</td></tr>
+    <tr><td class="l">自營商</td><td class="num">${lot(n.d1)}</td><td class="num">${lot(n.d5)}</td><td class="num">${DASH}</td><td class="num">${DASH}</td></tr></tbody></table>
+    ${h.length > 1 ? `<div class="ibar-row"><span class="tiny muted">外資</span>${bars(1)}</div><div class="ibar-row"><span class="tiny muted">投信</span>${bars(2)}</div><div class="tiny muted">近 ${h.length} 個交易日，紅色買超、綠色賣超</div>` : ''}`;
+}
 function fundSection(f) {
+  return `<section>${valSection(f)}</section><section>${instSection(f)}</section><section>${fundSectionRest(f)}</section>`;
+}
+function fundSectionRest(f) {
   const r = f.revenue, t = f.tdcc;
   const ym = m => m ? m.replace('-', '/') : DASH;
   const bars = r?.history?.length ? (() => { const h = r.history; const mx = Math.max(...h.map(x => x[1] || 0)) || 1; return `<div class="revbars">${h.map(([m, v, y]) => `<div title="${ym(m)}：${v != null ? fmt(v / 1e5, 2) + ' 億元' : DASH}，年增 ${sgn(y, 1)}"><span style="height:${Math.max(2, (v || 0) / mx * 60)}px" class="${y > 0 ? 'pos' : 'neg'}"></span><i>${m.slice(5)}</i></div>`).join('')}</div>`; })() : '';
@@ -737,48 +779,92 @@ const Post = {
     const f = this.fund; if (!f) return '<p class="muted">載入中…</p>';
     if (f.error) return `<p class="muted">讀取失敗：${esc(f.error)}</p>`;
     const fs = this.fs; fs.top = fs.top || 50; fs.filter = fs.filter || 'all';
-    const rev = kind === 'revenue', meta = rev ? f.revenue : f.tdcc;
-    const filters = rev ? [['all', '全部'], ['high', '創新高'], ['high3', '連續 3 個月以上創新高'], ['yoy6', '連續年增 6 個月以上']] : [['all', '全部'], ['gather', '大戶增加且人數減少'], ['bigup', '大戶比例增加'], ['bigdown', '大戶比例減少']];
-    const pass = { all: () => true, high: r => r.newHigh, high3: r => r.highStreak >= 3, yoy6: r => r.yoyStreak >= 6, gather: r => r.bigChg1 > 0 && r.holdersChg1 < 0, bigup: r => r.bigChg1 > 0, bigdown: r => r.bigChg1 < 0 }[fs.filter] || (() => true);
-    let rows = f.rows.filter(r => (rev ? r.yoy != null : r.bigPct != null) && pass(r) && (!fs.sector || r.sector === fs.sector) && (!fs.q || r.code.includes(fs.q) || r.name.includes(fs.q)));
-    const sort = fs.sort || (rev ? { key: fs.filter.startsWith('high') ? 'highStreak' : 'yoy', dir: -1 } : { key: meta.weeks > 1 ? 'bigChg1' : 'bigPct', dir: -1 });
+    const pp = (n, d = 2) => n == null ? DASH : `<span class="${cls(n)}">${sgn(n, d, '')}</span>`;
+    const lot = x => x == null ? DASH : `<span class="${cls(x)}">${x > 0 ? '+' : ''}${x.toLocaleString('zh-TW')}</span>`;
+    const st = x => !x ? DASH : `<span class="${cls(x)}">${x > 0 ? '連' + x + '買' : '連' + (-x) + '賣'}</span>`;
+    const pctTxt = (x, inv) => x == null ? DASH : `${Math.round(inv ? 100 - x : x)}%`;
+    const streak = n => n ? (n >= 35 ? '35+' : n) : '';
+    const last = s => s?.lastSuccess ? tFmt(s.lastSuccess, 'Asia/Taipei') : DASH;
+    const CFG = {
+      revenue: {
+        meta: f.revenue, has: r => r.yoy != null,
+        filters: [['all', '全部'], ['high', '創新高'], ['high3', '連續 3 個月以上創新高'], ['yoy6', '連續年增 6 個月以上']],
+        pass: { high: r => r.newHigh, high3: r => r.highStreak >= 3, yoy6: r => r.yoyStreak >= 6 },
+        sort: () => ({ key: fs.filter.startsWith('high') ? 'highStreak' : 'yoy', dir: -1 }),
+        head: m => `<span>資料月份 <b>${esc((m.month || DASH).replace('-', '/'))}</b></span><span>已公布 <b>${m.reported ?? DASH}</b> 家</span><span>創新高 <b class="up">${m.newHighs ?? DASH}</b> 家</span><span>已收錄 <b>${m.months}</b> 個月</span><span>最後成功 <b>${last(m.status)}</b></span>`,
+        secFilter: x => x.reported, secSort: (a, b) => (b.yoyMedian ?? -1e9) - (a.yoyMedian ?? -1e9),
+        secHead: '<th>已公布</th><th>年增中位數</th><th>年增家數</th><th>創新高</th><th>連續 3 月新高</th>',
+        secCells: x => `<td class="num">${x.reported}/${x.count}</td><td class="num">${pp(x.yoyMedian, 1)}%</td><td class="num">${x.yoyPositive}</td><td class="num">${x.newHighs ? `<b class="up">${x.newHighs}</b>` : 0}</td><td class="num">${x.streak3 || 0}</td>`,
+        cols: [['rev', '月營收（億元）'], ['yoy', '年增率'], ['mom', '月增率'], ['cumYoy', '累計年增'], ['yoyStreak', '連續年增（月）'], ['highStreak', '連續創新高（月）']],
+        cells: r => `<td class="num">${r.rev != null ? fmt(r.rev / 1e5, 2) : DASH}</td><td class="num">${pp(r.yoy, 1)}%</td><td class="num">${pp(r.mom, 1)}%</td><td class="num">${pp(r.cumYoy, 1)}%</td><td class="num">${streak(r.yoyStreak) || DASH}</td><td class="num">${r.newHigh ? `<span class="badge err">新高</span> ${r.highStreak > 1 ? streak(r.highStreak) : ''}` : ''}</td>`,
+      },
+      tdcc: {
+        meta: f.tdcc, has: r => r.bigPct != null,
+        filters: [['all', '全部'], ['gather', '大戶增加且人數減少'], ['bigup', '大戶比例增加'], ['bigdown', '大戶比例減少']],
+        pass: { gather: r => r.bigChg1 > 0 && r.holdersChg1 < 0, bigup: r => r.bigChg1 > 0, bigdown: r => r.bigChg1 < 0 },
+        sort: m => ({ key: m.weeks > 1 ? 'bigChg1' : 'bigPct', dir: -1 }),
+        head: m => `<span>集保資料日 <b>${esc(m.date || DASH)}</b></span><span>比較週 <b>${esc(m.prevDate || '累積中')}</b></span><span>已收錄 <b>${m.weeks}</b> 週</span><span>最後成功 <b>${last(m.status)}</b></span>`,
+        secFilter: () => true, secSort: (a, b) => (b.bigChg1Avg ?? -1e9) - (a.bigChg1Avg ?? -1e9),
+        secHead: '<th>檔數</th><th>大戶比例週變化（平均）</th><th>股東人數週變化（平均）</th>',
+        secCells: x => `<td class="num">${x.count}</td><td class="num">${x.bigChg1Avg != null ? pp(x.bigChg1Avg) + ' 個百分點' : DASH}</td><td class="num">${x.holdersChg1Avg != null ? sgn(x.holdersChg1Avg, 2) : DASH}</td>`,
+        cols: [['bigPct', '千張大戶比例'], ['bigChg1', '週變化（百分點）'], ['bigChg4', '4 週變化'], ['holders', '股東人數'], ['holdersChg1', '人數週變化'], ['holdersChg4', '人數 4 週變化']],
+        cells: r => `<td class="num">${fmt(r.bigPct, 2)}%</td><td class="num">${pp(r.bigChg1)}</td><td class="num">${pp(r.bigChg4)}</td><td class="num">${r.holders != null ? fmt(r.holders, 0) : DASH}</td><td class="num">${r.holdersChg1 != null ? sgn(r.holdersChg1, 2) : DASH}</td><td class="num">${r.holdersChg4 != null ? sgn(r.holdersChg4, 2) : DASH}</td>`,
+      },
+      inst: {
+        meta: f.inst || {}, has: r => r.f1 != null,
+        filters: [['all', '全部'], ['both', '外資投信同買'], ['t3', '投信連買 3 天以上'], ['f3', '外資連買 3 天以上'], ['fsell', '外資賣超']],
+        pass: { both: r => r.f1 > 0 && r.t1 > 0, t3: r => r.tS >= 3, f3: r => r.fS >= 3, fsell: r => r.f1 < 0 },
+        sort: () => ({ key: fs.filter === 't3' ? 't5' : fs.filter === 'fsell' ? 'f1' : 'f1', dir: fs.filter === 'fsell' ? 1 : -1 }),
+        head: m => `<span>資料日 <b>${esc(m.date || DASH)}</b></span><span>已收錄 <b>${m.days ?? 0}</b> 個交易日</span><span>最後成功 <b>${last(m.status)}</b></span>`,
+        secFilter: x => x.f1Sum != null, secSort: (a, b) => (b.f1Sum ?? -1e12) - (a.f1Sum ?? -1e12),
+        secHead: '<th>檔數</th><th>外資今日</th><th>投信今日</th><th>外資近 5 日</th><th>投信近 5 日</th><th>外資買超家數</th>',
+        secCells: x => `<td class="num">${x.count}</td><td class="num">${lot(x.f1Sum)}</td><td class="num">${lot(x.t1Sum)}</td><td class="num">${lot(x.f5Sum)}</td><td class="num">${lot(x.t5Sum)}</td><td class="num">${x.fBuy}/${x.count}</td>`,
+        cols: [['f1', '外資'], ['t1', '投信'], ['d1', '自營商'], ['all1', '三大法人合計'], ['f5', '外資 5 日'], ['t5', '投信 5 日'], ['f20', '外資 20 日'], ['fS', '外資連續'], ['tS', '投信連續']],
+        cells: r => `<td class="num">${lot(r.f1)}</td><td class="num">${lot(r.t1)}</td><td class="num">${lot(r.d1)}</td><td class="num">${lot(r.all1)}</td><td class="num">${lot(r.f5)}</td><td class="num">${lot(r.t5)}</td><td class="num">${lot(r.f20)}</td><td class="num">${st(r.fS)}</td><td class="num">${st(r.tS)}</td>`,
+      },
+      val: {
+        meta: f.val || {}, has: r => r.pe != null || r.pb != null,
+        filters: [['all', '全部'], ['pelow', '本益比兩年低檔'], ['pblow', '淨值比兩年低檔'], ['dy5', '殖利率 5% 以上'], ['pehigh', '本益比兩年高檔']],
+        pass: { pelow: r => r.pePct != null && r.pePct <= 20, pblow: r => r.pbPct != null && r.pbPct <= 20, dy5: r => r.dy >= 5, pehigh: r => r.pePct != null && r.pePct >= 80 },
+        sort: () => fs.filter === 'dy5' ? { key: 'dy', dir: -1 } : fs.filter === 'pblow' ? { key: 'pbPct', dir: 1 } : { key: 'pePct', dir: fs.filter === 'pehigh' ? -1 : 1 },
+        head: m => `<span>資料日 <b>${esc(m.date || DASH)}</b></span><span>歷史起點 <b>${esc(m.from || DASH)}</b></span><span>已收錄 <b>${m.weeks ?? 0}</b> 週</span><span>最後成功 <b>${last(m.status)}</b></span>`,
+        secFilter: x => x.peMedian != null || x.pbMedian != null, secSort: (a, b) => (a.pePctMedian ?? 1e9) - (b.pePctMedian ?? 1e9),
+        secHead: '<th>檔數</th><th>本益比中位數</th><th>淨值比中位數</th><th>殖利率中位數</th><th>本益比兩年位置（中位數）</th>',
+        secCells: x => `<td class="num">${x.count}</td><td class="num">${fmt(x.peMedian, 1)}</td><td class="num">${fmt(x.pbMedian, 2)}</td><td class="num">${x.dyMedian != null ? fmt(x.dyMedian, 2) + '%' : DASH}</td><td class="num">${pctTxt(x.pePctMedian)}</td>`,
+        cols: [['pe', '本益比'], ['pePct', '本益比兩年位置（0%＝最低）'], ['pb', '股價淨值比'], ['pbPct', '淨值比兩年位置（0%＝最低）'], ['dy', '殖利率']],
+        cells: r => `<td class="num">${fmt(r.pe, 2)}</td><td class="num">${pctTxt(r.pePct)}</td><td class="num">${fmt(r.pb, 2)}</td><td class="num">${pctTxt(r.pbPct)}</td><td class="num">${r.dy != null ? fmt(r.dy, 2) + '%' : DASH}</td>`,
+      },
+    };
+    const c = CFG[kind], meta = c.meta;
+    const pass = c.pass[fs.filter] || (() => true);
+    let rows = f.rows.filter(r => c.has(r) && pass(r) && (!fs.sector || r.sector === fs.sector) && (!fs.q || r.code.includes(fs.q) || r.name.includes(fs.q)));
+    const sort = fs.sort || c.sort(meta);
     rows = rows.slice().sort((a, b) => ((a[sort.key] ?? -Infinity) > (b[sort.key] ?? -Infinity) ? 1 : (a[sort.key] ?? -Infinity) < (b[sort.key] ?? -Infinity) ? -1 : 0) * sort.dir);
+    if (sort.dir > 0) rows = rows.filter(r => r[sort.key] != null).concat(rows.filter(r => r[sort.key] == null)); // 升冪時無資料排最後
     const total = rows.length; rows = rows.slice(0, fs.top);
     const th = (k, l, left) => `<th class="sortable ${left ? 'l' : ''}" data-fsort="${k}">${l}${sort.key === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-    const pp = (n, d = 2) => n == null ? DASH : `<span class="${cls(n)}">${sgn(n, d, '')}</span>`;
-    const streak = n => n ? (n >= 35 ? '35+' : n) : '';
-    const secRows = f.sectors.filter(x => rev ? x.reported : true).slice().sort((a, b) => rev ? (b.yoyMedian ?? -1e9) - (a.yoyMedian ?? -1e9) : (b.bigChg1Avg ?? -1e9) - (a.bigChg1Avg ?? -1e9));
-    const head = rev
-      ? `<div class="meta"><span>資料月份 <b>${esc((meta.month || DASH).replace('-', '/'))}</b></span><span>已公布 <b>${meta.reported ?? DASH}</b> 家</span><span>創新高 <b class="up">${meta.newHighs ?? DASH}</b> 家</span><span>已收錄 <b>${meta.months}</b> 個月</span><span>最後成功 <b>${meta.status?.lastSuccess ? tFmt(meta.status.lastSuccess, 'Asia/Taipei') : DASH}</b></span></div>`
-      : `<div class="meta"><span>集保資料日 <b>${esc(meta.date || DASH)}</b></span><span>比較週 <b>${esc(meta.prevDate || '累積中')}</b></span><span>已收錄 <b>${meta.weeks}</b> 週</span><span>最後成功 <b>${meta.status?.lastSuccess ? tFmt(meta.status.lastSuccess, 'Asia/Taipei') : DASH}</b></span></div>`;
-    const secTable = rev
-      ? `<table><thead><tr><th class="l">族群</th><th>已公布</th><th>年增中位數</th><th>年增家數</th><th>創新高</th><th>連續 3 月新高</th></tr></thead><tbody>${secRows.map(x => `<tr class="click ${fs.sector === x.name ? 'on' : ''}" data-fsector="${esc(x.name)}"><td class="l">${esc(x.name)}</td><td class="num">${x.reported}/${x.count}</td><td class="num">${pp(x.yoyMedian, 1)}%</td><td class="num">${x.yoyPositive}</td><td class="num">${x.newHighs ? `<b class="up">${x.newHighs}</b>` : 0}</td><td class="num">${x.streak3 || 0}</td></tr>`).join('')}</tbody></table>`
-      : `<table><thead><tr><th class="l">族群</th><th>檔數</th><th>大戶比例週變化（平均）</th><th>股東人數週變化（平均）</th></tr></thead><tbody>${secRows.map(x => `<tr class="click ${fs.sector === x.name ? 'on' : ''}" data-fsector="${esc(x.name)}"><td class="l">${esc(x.name)}</td><td class="num">${x.count}</td><td class="num">${x.bigChg1Avg != null ? pp(x.bigChg1Avg) + ' 個百分點' : DASH}</td><td class="num">${x.holdersChg1Avg != null ? sgn(x.holdersChg1Avg, 2) : DASH}</td></tr>`).join('')}</tbody></table>`;
-    const cols = rev
-      ? `${th('code', '代號', 1)}${th('name', '名稱', 1)}${th('sector', '族群', 1)}${th('rev', '月營收（億元）')}${th('yoy', '年增率')}${th('mom', '月增率')}${th('cumYoy', '累計年增')}${th('yoyStreak', '連續年增（月）')}${th('highStreak', '連續創新高（月）')}`
-      : `${th('code', '代號', 1)}${th('name', '名稱', 1)}${th('sector', '族群', 1)}${th('bigPct', '千張大戶比例')}${th('bigChg1', '週變化（百分點）')}${th('bigChg4', '4 週變化')}${th('holders', '股東人數')}${th('holdersChg1', '人數週變化')}${th('holdersChg4', '人數 4 週變化')}`;
-    const cells = r => rev
-      ? `<td class="num">${r.rev != null ? fmt(r.rev / 1e5, 2) : DASH}</td><td class="num">${pp(r.yoy, 1)}%</td><td class="num">${pp(r.mom, 1)}%</td><td class="num">${pp(r.cumYoy, 1)}%</td><td class="num">${streak(r.yoyStreak) || DASH}</td><td class="num">${r.newHigh ? `<span class="badge err">新高</span> ${r.highStreak > 1 ? streak(r.highStreak) : ''}` : ''}</td>`
-      : `<td class="num">${fmt(r.bigPct, 2)}%</td><td class="num">${pp(r.bigChg1)}</td><td class="num">${pp(r.bigChg4)}</td><td class="num">${r.holders != null ? fmt(r.holders, 0) : DASH}</td><td class="num">${r.holdersChg1 != null ? sgn(r.holdersChg1, 2) : DASH}</td><td class="num">${r.holdersChg4 != null ? sgn(r.holdersChg4, 2) : DASH}</td>`;
-    return `${head}<div class="tiny muted" style="margin:4px 0 8px">${esc(meta.basis)}</div>
+    const secRows = f.sectors.filter(c.secFilter).slice().sort(c.secSort);
+    const secTable = `<table><thead><tr><th class="l">族群</th>${c.secHead}</tr></thead><tbody>${secRows.map(x => `<tr class="click ${fs.sector === x.name ? 'on' : ''}" data-fsector="${esc(x.name)}"><td class="l">${esc(x.name)}</td>${c.secCells(x)}</tr>`).join('')}</tbody></table>`;
+    const cols = `${th('code', '代號', 1)}${th('name', '名稱', 1)}${th('sector', '族群', 1)}${c.cols.map(([k, l]) => th(k, l)).join('')}`;
+    return `<div class="meta">${c.head(meta)}</div><div class="tiny muted" style="margin:4px 0 8px">${esc(meta.basis || '')}</div>
       <h3>族群彙總 <span class="tiny muted">點族群可篩選下方個股${fs.sector ? `（目前：${esc(fs.sector)}，再點一次取消）` : ''}</span></h3>
       <div class="scroll" style="max-height:340px">${secTable}</div>
       <h3 style="margin-top:14px">個股</h3>
-      <div class="row" style="flex-wrap:wrap;gap:8px"><input id="fq" placeholder="代號／名稱" value="${esc(fs.q || '')}"><div class="tabs" id="fFilter">${filters.map(([v, l]) => `<button data-v="${v}" class="${fs.filter === v ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tabs" id="fTop">${[20, 50, 100, 300].map(n => `<button data-v="${n}" class="${fs.top === n ? 'on' : ''}">前 ${n}</button>`).join('')}</div><span class="tiny muted">顯示 ${rows.length} / ${total} 檔</span></div>
-      <div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">#</th>${cols}</tr></thead><tbody>${rows.map((r, i) => `<tr><td class="l muted">${i + 1}</td><td class="l"><a href="#" data-stock="${esc(r.code)}">${esc(r.code)}</a></td><td class="l">${esc(r.name)}</td><td class="l small">${esc(r.sector)}</td>${cells(r)}</tr>`).join('') || '<tr><td colspan="10" class="l muted">沒有符合條件的個股</td></tr>'}</tbody></table></div>`;
+      <div class="row" style="flex-wrap:wrap;gap:8px"><input id="fq" placeholder="代號／名稱" value="${esc(fs.q || '')}"><div class="tabs" id="fFilter">${c.filters.map(([v, l]) => `<button data-v="${v}" class="${fs.filter === v ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tabs" id="fTop">${[20, 50, 100, 300].map(n => `<button data-v="${n}" class="${fs.top === n ? 'on' : ''}">前 ${n}</button>`).join('')}</div><span class="tiny muted">顯示 ${rows.length} / ${total} 檔</span></div>
+      <div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">#</th>${cols}</tr></thead><tbody>${rows.map((r, i) => `<tr><td class="l muted">${i + 1}</td><td class="l"><a href="#" data-stock="${esc(r.code)}">${esc(r.code)}</a></td><td class="l">${esc(r.name)}</td><td class="l small">${esc(r.sector)}</td>${c.cells(r)}</tr>`).join('') || '<tr><td colspan="13" class="l muted">沒有符合條件的個股</td></tr>'}</tbody></table></div>`;
   },
   render() {
-    const tabs = [['ratio', '擔保維持率'], ['totals', '融資餘額'], ['ranking', '融資維持率最低 TOP 100'], ['revenue', '月營收'], ['tdcc', '集保大戶']];
+    const tabs = [['ratio', '擔保維持率'], ['totals', '融資餘額'], ['ranking', '融資維持率最低 TOP 100'], ['revenue', '月營收'], ['tdcc', '集保大戶'], ['inst', '三大法人'], ['val', '估值']];
     $('viewPost').innerHTML = `<div class="card"><div class="row spread"><h2>盤後資料</h2><div class="tabs" id="postTabs">${tabs.map(([v, l]) => `<button data-v="${v}" class="${this.tab === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div style="margin-top:10px">${this.tab === 'ratio' ? this.ratioTab() : this.tab === 'totals' ? this.totalsTab() : this.tab === 'ranking' ? this.rankingTab() : this.fundTab(this.tab)}</div></div>`;
     const v = $('viewPost');
     bindCharts(v);
     const on = (id, fn) => { const el = $(id); if (el) el.onclick = e => { const b = e.target.closest('button'); if (b) fn(b.dataset.v); }; };
-    on('postTabs', async x => { this.tab = x; this.adminMsg = ''; if ((x === 'revenue' || x === 'tdcc') && !this.fund) { this.fund = await api('/api/fundamentals').catch(e => ({ error: e.message, rows: [], sectors: [] })); this.fs = { sort: null }; } this.render(); });
-    on('fFilter', x => { this.fs.filter = x; this.render(); });
+    on('postTabs', async x => { this.tab = x; this.adminMsg = ''; if (['revenue', 'tdcc', 'inst', 'val'].includes(x) && !this.fund) { this.fund = await api('/api/fundamentals').catch(e => ({ error: e.message, rows: [], sectors: [] })); } if (['revenue', 'tdcc', 'inst', 'val'].includes(x)) this.fs = { sort: null, top: this.fs?.top }; this.render(); });
+    on('fFilter', x => { this.fs.filter = x; this.fs.sort = null; this.render(); });
     on('fTop', x => { this.fs.top = Number(x); this.render(); });
     const fq = $('fq'); if (fq) fq.oninput = () => { this.fs.q = fq.value.trim(); const pos = fq.selectionStart; this.render(); const n = $('fq'); n.focus(); n.setSelectionRange(pos, pos); };
-    v.querySelectorAll('[data-fsort]').forEach(th => th.onclick = () => { const k = th.dataset.fsort; const cur = this.fs.sort; this.fs.sort = cur?.key === k ? { key: k, dir: -cur.dir } : { key: k, dir: ['code', 'name', 'sector', 'holdersChg1', 'holdersChg4'].includes(k) ? 1 : -1 }; this.render(); });
+    v.querySelectorAll('[data-fsort]').forEach(th => th.onclick = () => { const k = th.dataset.fsort; const cur = this.fs.sort; this.fs.sort = cur?.key === k ? { key: k, dir: -cur.dir } : { key: k, dir: ['code', 'name', 'sector', 'holdersChg1', 'holdersChg4', 'pe', 'pePct', 'pb', 'pbPct'].includes(k) ? 1 : -1 }; this.render(); });
     v.querySelectorAll('[data-fsector]').forEach(tr => tr.onclick = () => { this.fs.sector = this.fs.sector === tr.dataset.fsector ? null : tr.dataset.fsector; this.render(); });
     on('exEtf', x => { this.exEtf = x === '1'; this.render(); });
     on('range', x => { this.range = Number(x); this.render(); });

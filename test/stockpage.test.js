@@ -1,0 +1,56 @@
+'use strict';
+require('./helpers');
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const store = require('../lib/store');
+const val = require('../sources/valuation');
+const inst = require('../sources/inst');
+const fx = n => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', n), 'utf8'));
+
+test('三大法人：證交所 T86 外資含外資自營商、單位張', () => {
+  const r = inst.parseT86(fx('t86.json'));
+  assert.deepStrictEqual(r['2618'], [8560, -12397, 45]);
+  assert.equal(r['2330'][0], -4967); // -4,966,684 股
+});
+
+test('三大法人：櫃買欄位（外資合計、投信、自營商合計）', () => {
+  const r = inst.parseTpexInst(fx('tpex_inst.json'));
+  assert.deepStrictEqual(r['6488'], [937, -527, 112]);
+  assert.deepStrictEqual(r['3105'], [-4672, 2907, -20]);
+});
+
+test('三大法人：累計與連續買賣天數', () => {
+  const days = [[1, 5], [2, 6], [-3, 7], [4, 8], [5, 9]];
+  days.forEach(([f, t], i) => store.set(`tw/inst/2026-12-0${i + 1}`, { d: `2026-12-0${i + 1}`, tse: { 9999: [f, t, 0] }, otc: {} }));
+  const s = inst.instStats().stocks['9999'];
+  assert.equal(s.f1, 5); assert.equal(s.f5, 9); assert.equal(s.fS, 2); assert.equal(s.tS, 5);
+  assert.equal(s.history.length, 5);
+});
+
+test('估值：證交所與櫃買每日表、虧損本益比為空', () => {
+  const t = val.parseTwseDay({ stat: 'OK', fields: ['證券代號', '證券名稱', '收盤價', '殖利率(%)', '股利年度', '本益比', '股價淨值比', '財報年/季'], data: [['1101', '台泥', '22.70', '4.41', 113, '-', '0.78', '114/3'], ['2330', '台積電', '1000', '1.2', 113, '25.5', '7.1', '114/3']] });
+  assert.deepStrictEqual(t['1101'], [null, 4.41, 0.78]);
+  assert.deepStrictEqual(t['2330'], [25.5, 1.2, 7.1]);
+  assert.equal(val.parseTwseDay({ stat: '很抱歉，沒有符合條件的資料!' }), null);
+  const o = val.parseTpexDay(fx('tpex_pe.json'));
+  assert.ok(o['6488'][0] > 0 && o['6488'][2] > 0);
+  const api = val.parseTwseOpenapi([{ Date: '1151211', Code: '1101', PEratio: '67.14', DividendYield: '3.40', PBratio: '0.75' }]);
+  assert.equal(api.date, '2026-12-11'); assert.deepStrictEqual(api.rows['1101'], [67.14, 3.4, 0.75]);
+});
+
+test('估值：兩年位置百分位（每週一筆）', () => {
+  // 30 週：本益比 1..29，最新一週 10 → 低於 10 的 9 週＋等於 10 的 2 週各算一半 → (9+1)/30 = 33.3%
+  const base = Date.parse('2026-01-02T00:00:00Z');
+  for (let i = 0; i < 30; i++) {
+    const d = new Date(base + i * 7 * 86400000).toISOString().slice(0, 10);
+    store.set(`tw/val/${d}`, { d, r: { 8888: [i === 29 ? 10 : i + 1, 3, 1 + i / 10] } });
+  }
+  const s = val.valStats().stocks['8888'];
+  assert.equal(s.pe.v, 10);
+  assert.ok(Math.abs(s.pe.pct - 33.33) < 0.1, String(s.pe.pct));
+  assert.equal(s.pe.min, 1); assert.equal(s.pe.max, 29);
+  assert.equal(s.history.length, 30);
+  assert.equal(val.weekKey('2026-12-11'), '2026-12-07');
+});
