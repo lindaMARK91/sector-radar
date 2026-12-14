@@ -58,6 +58,9 @@ async function updateRevenue({ maxBackfill = 40 } = {}) {
     if (!x.month) continue;
     const key = `tw/revenue/${x.month}`;
     const cur = store.get(key) || { month: x.month, tse: {}, otc: {} };
+    const d = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
+    cur.seen = cur.seen || {};
+    for (const code of Object.keys(x.stocks)) if (!cur[mk][code] && !cur.seen[code]) cur.seen[code] = d; // 第一次看到的日子＝公布日（動態用）
     cur[mk] = { ...cur[mk], ...x.stocks }; cur.updatedAt = new Date().toISOString(); cur.source = cur.source || 'openapi';
     store.set(key, cur);
   }

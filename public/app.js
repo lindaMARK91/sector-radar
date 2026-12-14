@@ -106,6 +106,7 @@ const StaticApi = {
     if (p === '/api/podcasts/search') return this.search(q.q || '', q.show || 'all', q.scope || 'all');
     if (p.startsWith('/api/podcasts/episode/')) return this.get(`episodes/${p.split('/').pop()}.json`, 3600000);
     if (p === '/api/rotation') return this.get('rotation.json');
+    if (p === '/api/feed') return this.get('feed.json');
     if (p === '/api/fundamentals') return this.get('fundamentals.json');
     if (p === '/api/fundamentals/stock') return this.get(`fund/${q.code}.json`).catch(() => ({ revenue: null, tdcc: null }));
     if (p === '/api/margin/totals') return this.get('margin-totals.json');
@@ -149,6 +150,9 @@ function setView(v) {
   $('viewPodcast').classList.toggle('hidden', v !== 'podcast');
   $('viewPost').classList.toggle('hidden', v !== 'post');
   $('viewRot').classList.toggle('hidden', v !== 'rotation');
+  $('viewFeed').classList.toggle('hidden', v !== 'feed');
+  $('btnFeed').classList.toggle('on', v === 'feed');
+  if (v === 'feed') Feed.open();
   $('btnRot').classList.toggle('on', v === 'rotation');
   if (v === 'rotation') Rotation.open();
   $('btnPodcast').classList.toggle('on', v === 'podcast');
@@ -159,6 +163,7 @@ function setView(v) {
 }
 $('btnPodcast').onclick = () => setView(state.view === 'podcast' ? 'monitor' : 'podcast');
 $('btnPost').onclick = () => setView(state.view === 'post' ? 'monitor' : 'post');
+$('btnFeed').onclick = () => setView(state.view === 'feed' ? 'monitor' : 'feed');
 $('btnRot').onclick = () => setView(state.view === 'rotation' ? 'monitor' : 'rotation');
 $('marketTabs').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
@@ -362,7 +367,7 @@ async function openStock(market, code) {
     const vol = w => w ? `${fmt(w.shares, 0)} 股<br><span class="tiny muted">量比 ${w.ratio != null ? fmt(w.ratio, 2) + ' 倍' : DASH}（${esc(w.basis)}）</span>` : DASH;
     const tvSym = market === 'TW' ? `TWSE:${code}` : market === 'JP' ? `TSE:${code}` : code;
     dr.innerHTML = `<button class="close" onclick="closeDrawer()">關閉</button>
-      <h2>${esc(s.name)} <span class="muted small">${esc(code)} · ${esc(s.symbol)}</span></h2>
+      <h2>${esc(s.name)} <span class="muted small">${esc(code)} · ${esc(s.symbol)}</span>${market === 'TW' ? ` <button class="fwatch ${Watch.has(code) ? 'on' : ''}" id="drWatch">${Watch.has(code) ? '★ 已追蹤' : '☆ 加入追蹤'}</button>` : ''}</h2>
       <div class="quote num" style="font-size:1.5rem;font-weight:700">${fmt(q.price)} <span class="${cls(q.dayChange)}" style="font-size:1rem">${sgn(q.dayChange)}</span></div>
       <div class="tiny muted">來源行情時間 ${tFmt(q.marketTime, MARKETS[market].zone)} · ${esc(s.sources?.intraday?.source || '')} ${esc(s.sources?.intraday?.granularity || '')} · 查詢 ${ago(s.fetchedAt)}</div>
       ${s.staticSite ? `<section><h4>分時圖</h4><div id="tvMini" style="height:220px"></div><div class="tiny muted">TradingView 官方小工具；VWAP 與 5／15 分鐘量能需要即時後端，免費版顯示「—」</div></section>
@@ -379,6 +384,7 @@ async function openStock(market, code) {
       <section><h4>相關公告</h4>${s.announcements?.items?.length ? s.announcements.items.map(a => `<div class="small">${esc(a.date)}｜${esc(a.title)}</div>`).join('') + `<div class="tiny muted">${esc(s.announcements.source)}</div>` : `<div class="muted small">${DASH} ${esc(s.announcements?.note || s.announcements?.error || '近期無公告')}</div>`}</section>
       <section><h4>相關消息</h4>${s.news?.length ? s.news.map(n => `<div class="small"><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="tiny muted">${esc(n.source)} · ${new Date(n.publishedAt).toLocaleString('zh-TW', { hour12: false })}</span></div>`).join('') : `<div class="muted small">${DASH}</div>`}<div class="tiny muted">${esc(s.newsMatch)}</div></section>
       <section><a href="https://www.tradingview.com/symbols/${esc(tvSym.replace(':', '-'))}/" target="_blank" rel="noopener">在 TradingView 開啟</a></section>`;
+    const dw = $('drWatch'); if (dw) dw.onclick = () => { const on = Watch.toggle(code); dw.classList.toggle('on', on); dw.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; if (state.view === 'feed') Feed.render(); };
     if (market === 'TW') api(`/api/fundamentals/stock?code=${encodeURIComponent(code)}`).then(f => { const b = $('fundBox'); if (b) b.innerHTML = fundSection(f); }).catch(() => { const b = $('fundBox'); if (b) b.innerHTML = `<h4>月營收與集保籌碼</h4><div class="muted small">${DASH}</div>`; });
     if (s.staticSite) { const box = $('tvMini'); const sc = document.createElement('script'); sc.src = 'https://s3.tradingview.com/external-embedding/embed-widget-mini-symbol-overview.js'; sc.async = true; sc.textContent = JSON.stringify({ symbol: tvSym, width: '100%', height: 220, locale: 'zh_TW', dateRange: '1D', colorTheme: 'light', isTransparent: true, autosize: true }); box.appendChild(sc); }
   } catch (e) { dr.innerHTML = `<button class="close" onclick="closeDrawer()">關閉</button><p>查詢失敗：${esc(e.message)}</p>`; }
@@ -388,13 +394,14 @@ function fundSection(f) {
   const ym = m => m ? m.replace('-', '/') : DASH;
   const bars = r?.history?.length ? (() => { const h = r.history; const mx = Math.max(...h.map(x => x[1] || 0)) || 1; return `<div class="revbars">${h.map(([m, v, y]) => `<div title="${ym(m)}：${v != null ? fmt(v / 1e5, 2) + ' 億元' : DASH}，年增 ${sgn(y, 1)}"><span style="height:${Math.max(2, (v || 0) / mx * 60)}px" class="${y > 0 ? 'pos' : 'neg'}"></span><i>${m.slice(5)}</i></div>`).join('')}</div>`; })() : '';
   const streak = n => n >= 35 ? '35 個月以上' : `${n} 個月`;
-  return `<h4>月營收與集保籌碼</h4>
+  return `<h4>月營收、財報與集保籌碼</h4>
     <div class="grid2"><div>月營收（${ym(r?.month)}）<b>${r?.rev != null ? fmt(r.rev / 1e5, 2) + ' 億元' : DASH}</b></div><div>年增率<b class="${cls(r?.yoy)}">${sgn(r?.yoy, 1)}</b></div>
     <div>月增率<b class="${cls(r?.mom)}">${sgn(r?.mom, 1)}</b></div><div>累計年增<b class="${cls(r?.cumYoy)}">${sgn(r?.cumYoy, 1)}</b></div>
     <div>連續年增<b>${r ? streak(r.yoyStreak) : DASH}</b></div><div>營收創新高<b>${r?.newHigh ? `<span class="badge err">${r.highOf} 個月新高</span>${r.highStreak > 1 ? ` 連續 ${r.highStreak} 個月` : ''}` : r ? '否' : DASH}</b></div></div>
     ${bars}${r?.note ? `<div class="tiny muted">公司說明：${esc(r.note)}</div>` : ''}
     <div class="grid2" style="margin-top:8px"><div>千張大戶比例<b>${t?.bigPct != null ? fmt(t.bigPct, 2) + '%' : DASH}</b><span class="tiny muted">週變化 ${t?.bigChg1 != null ? sgn(t.bigChg1, 2, ' 個百分點') : DASH}｜4 週 ${t?.bigChg4 != null ? sgn(t.bigChg4, 2, ' 個百分點') : DASH}</span></div>
     <div>股東人數<b>${t?.holders != null ? fmt(t.holders, 0) + ' 人' : DASH}</b><span class="tiny muted">週變化 ${sgn(t?.holdersChg1, 2)}｜4 週 ${sgn(t?.holdersChg4, 2)}</span></div></div>
+    ${f.fin ? `<div class="grid2" style="margin-top:8px"><div>${esc(f.fin.season.replace('Q', ' 年第 '))} 季累計 EPS<b>${f.fin.eps != null ? fmt(f.fin.eps, 2) + ' 元' : DASH}</b>${f.fin.quarterEps != null ? `<span class="tiny muted">單季 ${fmt(f.fin.quarterEps, 2)} 元</span>` : ''}</div><div>毛利率／營益率<b>${f.fin.grossMargin != null ? fmt(f.fin.grossMargin, 1) + '%' : DASH} / ${f.fin.opMargin != null ? fmt(f.fin.opMargin, 1) + '%' : DASH}</b><span class="tiny muted">累計數，來源：證交所／櫃買綜合損益表</span></div></div>` : ''}
     <div class="tiny muted">集保資料日 ${esc(t?.history?.at(-1)?.[0] || DASH)}。大戶比例上升、股東人數減少通常代表籌碼集中。月營收來源：證交所／櫃買中心、公開資訊觀測站。</div>`;
 }
 function closeDrawer() { $('overlay').classList.remove('open'); $('drawer').classList.remove('open'); $('drawer').setAttribute('aria-hidden', 'true'); }
@@ -506,6 +513,81 @@ function bindCharts(root) {
     svg.onmouseleave = () => { tip.style.display = 'none'; ln.style.display = 'none'; };
   });
 }
+
+/* ---------- 追蹤清單（存在這台裝置的瀏覽器） ---------- */
+const Watch = {
+  key: 'radar.watch',
+  list() { try { return JSON.parse(localStorage.getItem(this.key)) || []; } catch { return []; } },
+  has(c) { return this.list().includes(c); },
+  toggle(c) { const l = this.list(); const i = l.indexOf(c); if (i >= 0) l.splice(i, 1); else l.unshift(c); localStorage.setItem(this.key, JSON.stringify(l.slice(0, 200))); return i < 0; },
+};
+
+/* ---------- 個股動態 ---------- */
+const FEED_KIND = { ann: ['重大訊息', '#b45309'], rev: ['月營收', '#1d4ed8'], fin: ['財報', '#7c3aed'], chip: ['籌碼', '#0f766e'], tech: ['技術面', '#be123c'], sector: ['族群', '#15803d'], news: ['新聞', '#475569'] };
+const Feed = {
+  data: null, news: null, tab: null, kind: 'all', q: '', shown: 80, unfold: new Set(),
+  async open() {
+    if (!this.data) { $('viewFeed').innerHTML = '<div class="card muted">載入中…</div>'; const [d, n] = await Promise.all([api('/api/feed').catch(e => ({ error: e.message })), api('/api/news').catch(() => ({ items: [] }))]); this.data = d; this.news = n.items || []; }
+    if (!this.tab) this.tab = Watch.list().length ? 'watch' : 'all';
+    this.render();
+  },
+  name(c) { return this.data.names[c]?.[0] || c; },
+  events() {
+    const d = this.data, w = new Set(Watch.list());
+    let ev;
+    if (this.tab === 'watch') {
+      const sectors = new Set([...w].map(c => d.names[c]?.[1]).filter(Boolean));
+      ev = d.events.filter(e => (e.c && w.has(e.c)) || (e.k === 'sector' && sectors.has(e.sector)));
+      // 新聞：標題含追蹤股票名稱或代號
+      for (const n of this.news) for (const c of w) { const nm = d.names[c]?.[0]; if ((nm && nm.length >= 2 && (n.title + (n.originalTitle || '')).includes(nm)) || (n.title || '').includes(c)) { const t = new Date(n.publishedAt); ev.push({ d: t.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }), t: t.toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false }), c, k: 'news', h: n.title, x: n.source, u: n.url }); } }
+      ev.sort((a, b) => (b.d + (b.t || '00:00')).localeCompare(a.d + (a.t || '00:00')));
+    } else ev = d.events.filter(e => e.hot);
+    return ev;
+  },
+  card(e, i) {
+    const [kl, kc] = FEED_KIND[e.k] || [e.k, '#666'];
+    const nm = e.c ? this.name(e.c) : e.sector;
+    const sec = e.c ? this.data.names[e.c]?.[1] : '';
+    const long = e.x && e.x.length > 140, op = this.unfold.has(i);
+    return `<article class="fcard" style="--kc:${kc}"><div class="fhead"><span class="fkind">${kl}</span>
+      ${e.c ? `<a href="#" class="fstock" data-fstock="${esc(e.c)}"><b>${esc(nm)}</b> <span class="muted">${esc(e.c)}</span></a><span class="tiny muted">${esc(sec || '')}</span><button class="fwatch ${Watch.has(e.c) ? 'on' : ''}" data-fwatch="${esc(e.c)}" title="${Watch.has(e.c) ? '取消追蹤' : '加入追蹤'}">${Watch.has(e.c) ? '★' : '☆'}</button>` : `<b>${esc(nm || '')}</b>`}
+      <span class="tiny muted ftime">${e.t ? esc(e.t) : ''}</span></div>
+      <div class="fh">${e.u ? `<a href="${esc(e.u)}" target="_blank" rel="noopener">${esc(e.h)}</a>` : esc(e.h)}${e.tag ? ` <span class="badge err">${esc(e.tag)}</span>` : ''}</div>
+      ${e.x ? `<div class="fx ${long && !op ? 'clip' : ''}">${esc(long && !op ? e.x.slice(0, 140) + '…' : e.x)}</div>${long ? `<button class="flink" data-fopen="${i}">${op ? '收合' : '展開全文'}</button>` : ''}` : ''}</article>`;
+  },
+  render() {
+    const d = this.data, el = $('viewFeed');
+    if (!d || d.error) { el.innerHTML = `<div class="card">動態讀取失敗：${esc(d?.error || '')}</div>`; return; }
+    const w = Watch.list();
+    let ev = this.events();
+    const counts = {}; for (const e of ev) counts[e.k] = (counts[e.k] || 0) + 1;
+    if (this.kind !== 'all') ev = ev.filter(e => e.k === this.kind);
+    if (this.q) ev = ev.filter(e => (e.c || '').includes(this.q) || (e.c && this.name(e.c).includes(this.q)) || e.h.includes(this.q));
+    const total = ev.length; ev = ev.slice(0, this.shown);
+    let last = '', html = '';
+    ev.forEach((e, i) => { if (e.d !== last) { last = e.d; const wd = '日一二三四五六'[new Date(e.d + 'T00:00:00+08:00').getDay()]; html += `<h4 class="fdate">${esc(e.d.slice(5).replace('-', '/'))}（${wd}）</h4>`; } html += this.card(e, i); });
+    const opts = Object.entries(d.names).map(([c, [n]]) => `<option value="${esc(c)} ${esc(n)}">`).join('');
+    el.innerHTML = `<div class="feed-layout"><aside class="card feed-side"><h3>追蹤清單 <span class="tiny muted">${w.length} 檔</span></h3>
+        <form id="fAdd" class="row" style="gap:6px"><input id="fAddQ" list="fNames" placeholder="輸入代號或名稱" autocomplete="off"><button type="submit">加入</button></form><datalist id="fNames">${opts}</datalist>
+        <div class="fchips">${w.map(c => `<span class="fchip"><a href="#" data-fstock="${esc(c)}">${esc(this.name(c))} <span class="muted">${esc(c)}</span></a><button data-fwatch="${esc(c)}" title="移除">×</button></span>`).join('') || '<div class="muted small">還沒有追蹤的股票。輸入代號或名稱加入，或在動態卡片、個股面板按 ☆。</div>'}</div>
+        <div class="tiny muted" style="margin-top:8px">追蹤清單只存在這台裝置的瀏覽器，不會上傳；換裝置或清除瀏覽資料要重新加入。</div></aside>
+      <div class="card"><div class="row spread" style="flex-wrap:wrap;gap:8px"><div><h2>個股動態</h2><div class="tiny muted">${esc(d.from)} 至 ${esc(d.to)} · 更新 ${tFmt(d.generatedAt, 'Asia/Taipei')}</div></div>
+        <div class="tabs" id="fTab"><button data-v="watch" class="${this.tab === 'watch' ? 'on' : ''}">追蹤清單</button><button data-v="all" class="${this.tab === 'all' ? 'on' : ''}">全市場精選</button></div></div>
+        <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px"><div class="tabs" id="fKind"><button data-v="all" class="${this.kind === 'all' ? 'on' : ''}">全部</button>${Object.entries(FEED_KIND).filter(([k]) => counts[k]).map(([k, [l]]) => `<button data-v="${k}" class="${this.kind === k ? 'on' : ''}">${l} ${counts[k]}</button>`).join('')}</div><input id="fSearch" placeholder="搜尋股票或關鍵字" value="${esc(this.q)}"></div>
+        <div class="flist">${html || `<p class="muted" style="margin-top:16px">${this.tab === 'watch' && !w.length ? '先在左邊加入想追蹤的股票，這裡就會列出它們的重大訊息、月營收、財報、籌碼、技術面與相關新聞。' : '沒有符合條件的動態。'}</p>`}</div>
+        ${total > ev.length ? `<button id="fMore" class="more">顯示更多（還有 ${total - ev.length} 則）</button>` : ''}
+        <div class="tiny muted" style="margin-top:10px">${esc(d.basis)}${this.tab === 'all' ? ' 全市場精選只列重大訊息、創新高或大幅變動的月營收、財報、籌碼、技術面與族群事件。' : ''}</div></div></div>`;
+    const on = (id, fn) => { const x = $(id); if (x) x.onclick = e => { const b = e.target.closest('button'); if (b) fn(b.dataset.v); }; };
+    on('fTab', x => { this.tab = x; this.shown = 80; this.unfold.clear(); this.render(); });
+    on('fKind', x => { this.kind = x; this.shown = 80; this.unfold.clear(); this.render(); });
+    const fs = $('fSearch'); fs.oninput = () => { this.q = fs.value.trim(); const pos = fs.selectionStart; this.render(); const n = $('fSearch'); n.focus(); n.setSelectionRange(pos, pos); };
+    $('fAdd').onsubmit = e => { e.preventDefault(); const v = $('fAddQ').value.trim(); const code = v.split(/\s+/)[0]; const hit = d.names[code] ? code : Object.keys(d.names).find(c => d.names[c][0] === v); if (!hit) { $('fAddQ').value = ''; $('fAddQ').placeholder = '找不到，請輸入台股代號或名稱'; return; } if (!Watch.has(hit)) Watch.toggle(hit); this.render(); };
+    el.querySelectorAll('[data-fwatch]').forEach(b => b.onclick = e => { e.preventDefault(); Watch.toggle(b.dataset.fwatch); this.render(); });
+    el.querySelectorAll('[data-fstock]').forEach(a => a.onclick = e => { e.preventDefault(); openStock('TW', a.dataset.fstock); });
+    el.querySelectorAll('[data-fopen]').forEach(b => b.onclick = () => { const i = Number(b.dataset.fopen); this.unfold.has(i) ? this.unfold.delete(i) : this.unfold.add(i); this.render(); });
+    const more = $('fMore'); if (more) more.onclick = () => { this.shown += 80; this.render(); };
+  },
+};
 
 /* ---------- 族群輪動 ---------- */
 const QUAD = { 'lead-up': ['領先且轉強', '#c0392b'], 'lead-down': ['領先但轉弱', '#e08e3c'], 'lag-up': ['落後但轉強', '#2f7dd1'], 'lag-down': ['落後且轉弱', '#7b8794'] };
@@ -732,5 +814,5 @@ const Post = {
   const h = location.hash.slice(1);
   if (MARKETS[h]) { state.market = h; [...$('marketTabs').children].forEach(x => x.classList.toggle('on', x.dataset.m === h)); }
   tickClock(); loadMarket(true); loadNews(); setInterval(loadNews, 60000);
-  if (h === 'podcast' || h === 'post' || h === 'rotation') setView(h);
+  if (['podcast', 'post', 'rotation', 'feed'].includes(h)) setView(h);
 })();

@@ -12,6 +12,7 @@ const ii = require('../sources/indexImpact');
 const margin = require('../sources/margin');
 const fund = require('../sources/fundamentals');
 const rotation = require('../sources/rotation');
+const feed = require('../sources/feed');
 const podcasts = require('../sources/podcasts');
 const { toCsv } = require('../server');
 
@@ -87,13 +88,15 @@ function build() {
   write('api/margin-series.json', { series: Object.keys(margin.SERIES).map(id => margin.getSeries(id)) });
   for (const id of Object.keys(margin.SERIES)) write(`api/margin-series-${id}.csv`, toCsv(margin.getSeries(id).points, [['date', 'date'], ['value', 'value']]));
   write('api/margin-totals.csv', toCsv(margin.totalsTable(400), [['date', '日期'], ['twse', '上市融資餘額(億)'], ['tpex', '上櫃融資餘額(億)'], ['total', '合計(億)'], ['change', '較前一交易日(億)']]));
-  write('api/rotation.json', rotation.snapshot());
+  const rot = rotation.snapshot();
+  write('api/rotation.json', rot);
+  write('api/feed.json', feed.build({ fundamentals: { revStats: fund.revenueStats(), tdcc: fund.tdccStats() }, rotation: rot }));
   { // 月營收與集保：總表＋每檔明細
     const snap = fund.snapshot();
     const rd = v => (typeof v === 'number' ? Math.round(v * 100) / 100 : v);
     write('api/fundamentals.json', { ...snap, rows: snap.rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, rd(v)]))), sectors: snap.sectors.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, rd(v)]))) });
     const rs = fund.revenueStats(), ts = fund.tdccStats();
-    for (const r of snap.rows) write(`api/fund/${r.code}.json`, { revenue: rs.stocks[r.code] || null, tdcc: ts.stocks[r.code] || null });
+    for (const r of snap.rows) write(`api/fund/${r.code}.json`, { revenue: rs.stocks[r.code] || null, tdcc: ts.stocks[r.code] || null, fin: feed.finFor(r.code) });
   }
   const rk = store.get('margin/ranking') || { rows: [] };
   write('api/margin-ranking.json', { ...rk, log: store.get('margin/ranking-log', []).slice(0, 20), status: store.status('margin-ranking'), note: '個股推估維持率＝收盤價／（推估融資成本×融資成數），與券商整戶擔保維持率（整戶擔保品市值／整戶融資金額）不同，僅供參考' });
