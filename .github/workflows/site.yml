@@ -32,9 +32,9 @@ jobs:
     timeout-minutes: 40
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: 取出資料分支 state
         run: |
           git config user.name "radar-bot"
@@ -46,7 +46,7 @@ jobs:
             git worktree add --orphan -b state data
           fi
       - name: 還原盤中快取
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             data/tw/live.json
@@ -58,7 +58,7 @@ jobs:
             data/tw/announcements-otc.json
           key: radar-${{ github.run_id }}
           restore-keys: radar-
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: 執行到期工作
@@ -83,7 +83,7 @@ jobs:
             git push -q origin state
           fi
       - name: 儲存盤中快取
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         if: always()
         with:
           path: |
@@ -95,13 +95,21 @@ jobs:
             data/tw/announcements-tse.json
             data/tw/announcements-otc.json
           key: radar-${{ github.run_id }}
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+      # GitHub 偶爾在剛上傳後查不到網站檔（No artifacts named "github-pages"），等一下再發布一次
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
+        continue-on-error: true
+      - name: 發布失敗，30 秒後重試
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v5
       - name: 讀回網站資料日期與最後成功時間
         run: |
           sleep 20
-          curl -fsS "${{ steps.deploy.outputs.page_url }}api/status.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log('網站產生時間',j.builtAt);for(const [k,v] of Object.entries(j.status))console.log(k.padEnd(18),'最後成功',v.lastSuccess||'—',v.lastError?'｜最近錯誤 '+v.lastError:'')})"
+          curl -fsS "${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}api/status.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log('網站產生時間',j.builtAt);for(const [k,v] of Object.entries(j.status))console.log(k.padEnd(18),'最後成功',v.lastSuccess||'—',v.lastError?'｜最近錯誤 '+v.lastError:'')})"
