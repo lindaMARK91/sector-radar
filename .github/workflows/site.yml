@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write     # 盤中接力：跑完自己觸發下一次
   pages: write
   id-token: write
 
@@ -37,6 +38,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: 取出資料分支 state
         run: |
+          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
           git config user.name "radar-bot"
           git config user.email "radar-bot@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin state >/dev/null; then
@@ -77,6 +79,8 @@ jobs:
       - name: 儲存資料到 state 分支
         run: |
           cd data
+          # 盤中報價每次都變、檔案又大，只放快取不進資料分支，避免分支越長越大
+          git rm -q --cached --ignore-unmatch tw/live.json jp/live.json us/live.json index/us-quotes.json
           git add -A
           if ! git diff --cached --quiet; then
             git commit -q -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
@@ -110,6 +114,25 @@ jobs:
         if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
       - name: 讀回網站資料日期與最後成功時間
+        continue-on-error: true
         run: |
           sleep 20
           curl -fsS "${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}api/status.json" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);console.log('網站產生時間',j.builtAt);for(const [k,v] of Object.entries(j.status))console.log(k.padEnd(18),'最後成功',v.lastSuccess||'—',v.lastError?'｜最近錯誤 '+v.lastError:'')})"
+      # GitHub 的定時排程常常延遲或跳過（實測一小時只跑 1–2 次），
+      # 所以盤中改成每次跑完約 10 分鐘後自己觸發下一次；收盤後就停，交回上面的定時排程。
+      - name: 盤中接力：約 10 分鐘後跑下一次
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tw=$(TZ=Asia/Taipei date +%u%H%M); us=$(TZ=America/New_York date +%u%H%M)
+          inwin() { [ "${1:0:1}" -le 5 ] && [ $((10#${1:1})) -ge $((10#$2)) ] && [ $((10#${1:1})) -le $((10#$3)) ]; }
+          # 台股、日股盤中（台灣 08:00–14:55）；美股盤中（美東 09:25–16:25）
+          if inwin "$tw" 0800 1455 || inwin "$us" 0925 1625; then
+            left=$(( 570 - ( $(date +%s) - STARTED ) ))
+            if [ "$left" -gt 0 ]; then sleep "$left"; fi
+            gh api -X POST "repos/${{ github.repository }}/actions/workflows/site.yml/dispatches" -f ref="${{ github.ref_name }}"
+            echo "已排下一次更新"
+          else
+            echo "不在盤中，交回定時排程"
+          fi

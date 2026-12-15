@@ -48,8 +48,11 @@ test('執行紀錄：失敗會記錄錯誤並保留最後成功時間', async ()
   assert.equal(log[0].ok, false); assert.equal(log[1].ok, true);
 });
 
-test('盤中行情只在交易時段依頻率執行', () => {
+test('盤中行情只在交易時段依頻率執行；快取遺失時先補抓一次', () => {
   store.status('tw-live', { lastSuccess: null, lastErrorAt: null });
+  store.set('tw/live', null);
+  assert.equal(jobs.due('tw-live', tw('08:00')), 'bootstrap');
+  store.set('tw/live', { quotes: [] });
   assert.equal(jobs.due('tw-live', tw('08:00')), null);
   assert.equal(jobs.due('tw-live', tw('10:00')), 'interval');
   store.status('tw-live', { lastSuccess: tw('10:00').toISOString() });
