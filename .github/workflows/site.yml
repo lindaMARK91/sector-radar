@@ -103,7 +103,9 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
-      # GitHub 偶爾在剛上傳後查不到網站檔（No artifacts named "github-pages"），等一下再發布一次
+      # GitHub 偶爾在剛上傳後查不到網站檔（No artifacts named "github-pages"），先等 15 秒，失敗再等 30 秒重試一次
+      - name: 等網站檔上傳完成
+        run: sleep 15
       - id: deploy
         uses: actions/deploy-pages@v5
         continue-on-error: true
