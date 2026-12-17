@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: '強制執行的工作（逗號分隔，空白＝依排程），例如 margin-ranking,margin-totals'
+        description: '強制執行的工作（逗號分隔，空白＝依排程），例如 margin-ranking,margin-totals；填 telegram-test 立刻送一則 Telegram 測試摘要'
         required: false
         default: ''
   push:
@@ -76,6 +76,16 @@ jobs:
           DATA_DIR: data
           PODCAST_DIR: podcasts
         run: node scripts/build-static.js dist
+      # 台股交易日 10:00、11:20（台北）送盤中強勢股摘要到自己的 Telegram；失敗不影響網站更新
+      - name: 盤中強勢股 Telegram 摘要
+        continue-on-error: true
+        env:
+          DATA_DIR: data
+          FORCE_JOB: ${{ github.event.inputs.job }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: node scripts/telegram-digest.js
       - name: 儲存資料到 state 分支
         run: |
           cd data

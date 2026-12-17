@@ -114,3 +114,14 @@ python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segmen
 ## 資料來源與授權狀態
 
 見 `DATA_SOURCES.md`。
+
+## 盤中強勢股 Telegram 摘要
+
+台股交易日 10:00、11:20（台北時間）由「更新網站」Actions 自動送一則摘要到你的 Telegram（`scripts/telegram-digest.js`）。
+
+1. 在 Telegram 找 @BotFather，輸入 `/newbot` 建立機器人，取得 bot token。
+2. 對你的新機器人按「開始」並隨便傳一句話，再到 @userinfobot 取得你的 chat id（一串數字）。
+3. 到 repo 的 Settings → Secrets and variables → Actions，新增 `TELEGRAM_BOT_TOKEN` 與 `TELEGRAM_CHAT_ID` 兩個 secrets。
+4. Actions → 更新網站 → Run workflow，job 欄位填 `telegram-test`，會立刻送一則測試摘要。
+
+本機預覽訊息：`DATA_DIR=data node scripts/telegram-digest.js --dry`
