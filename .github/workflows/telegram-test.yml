@@ -3,6 +3,9 @@ name: Telegram 測試
 on:
   workflow_dispatch:
 
+env:
+  HAS_SJ: ${{ secrets.SHIOAJI_API_KEY != '' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -29,6 +32,19 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
+      - uses: actions/setup-python@v6
+        if: env.HAS_SJ == 'true'
+        with:
+          python-version: '3.12'
+      - name: 永豐即時快照（有設定金鑰才抓）
+        if: env.HAS_SJ == 'true'
+        continue-on-error: true
+        env:
+          DATA_DIR: data
+          SHIOAJI_API_KEY: ${{ secrets.SHIOAJI_API_KEY }}
+          SHIOAJI_SECRET_KEY: ${{ secrets.SHIOAJI_SECRET_KEY }}
+        run: |
+          pip install -q shioaji && python scripts/shioaji_snapshot.py
       - name: 送測試摘要
         env:
           DATA_DIR: data

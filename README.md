@@ -125,3 +125,7 @@ python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segmen
 4. Actions → Telegram 測試 → Run workflow，會立刻送一則測試摘要（不要用「更新網站」送測試：盤中接力會把排隊中的手動執行取消）。
 
 本機預覽訊息：`DATA_DIR=data node scripts/telegram-digest.js --dry`
+
+### 改用永豐 Shioaji 即時報價（選用）
+
+設定 `SHIOAJI_API_KEY`、`SHIOAJI_SECRET_KEY` 兩個 secrets 後，摘要時段會先用永豐快照抓上市櫃即時報價（`scripts/shioaji_snapshot.py`），失敗時自動改回 Yahoo 延遲報價。首次使用需在平日 08:00–18:00 跑一次 Actions「永豐模擬測試」（mode=test），約 5 分鐘後再以 mode=check 確認審核通過。
