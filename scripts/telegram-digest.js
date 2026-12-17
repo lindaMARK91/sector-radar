@@ -48,7 +48,7 @@ function buildTW(now) {
   const past = hist.filter(d => d.date < liveDate);
   const daily = tw.computeDaily(uni, past).map(s => ({ ...s, sector: s.industry }));
   const avg5 = new Map(uni.stocks.map(s => [s.code, avg(past.slice(-5).map(d => (d.tse[s.code] || d.otc[s.code])?.volume))]));
-  const fraction = Radar.sessionFraction('TW', now);
+  const fraction = Radar.sessionFraction('TW', new Date(live.sourceTime)); // 以報價時間換算，避免延遲造成量比偏低
   const rows = withVol5(Radar.buildRows(daily, live.quotes, { fraction, live: true }), avg5, fraction, true);
   const priced = rows.filter(r => r.dayChange != null);
   const liquid = rows.filter(r => r.avgVol5 != null && r.avgVol5 >= RULE.minAvgVol5TW && r.dayChange != null);
@@ -62,61 +62,77 @@ function buildJP() {
   const liveDate = Radar.localParts('JP', new Date(live.sourceTime)).date;
   const daily = jp.computeDaily(uni, hist, { todayIso: liveDate });
   const avg5 = new Map(uni.stocks.map(s => [s.code, avg((hist.stocks?.[s.code] || []).filter(b => new Date(b[0]).toISOString().slice(0, 10) < liveDate).slice(-5).map(b => b[2]))]));
-  const open = Radar.isOpen('JP', new Date());
-  const fraction = Radar.sessionFraction('JP', new Date());
+  const at = new Date(live.sourceTime);
+  const open = Radar.isOpen('JP', at);
+  const fraction = Radar.sessionFraction('JP', at);
   const rows = withVol5(Radar.buildRows(daily, live.quotes, { fraction: open ? fraction : 1, live: true }), avg5, open ? fraction : 1, true);
   return { live, sectors: sectorStats(rows) };
 }
 
-function note(r) {
-  const n = [];
-  if (r.dayChange >= 9.5) n.push('漲停');
-  if (r.breakout20) n.push('突破20日高');
-  if (r.volRatio5 >= 3) n.push('爆量');
-  return n.join('、') || '—';
-}
+// 盤中只講「突發」：族群急拉、漲跌停、爆量、盤中翻紅翻黑；沒事就不列
+const ANOM = { sectorAvg: 2.5, sectorVol: 1.5, burstChange: 5, burstVol: 3, crash: -5, crashVol: 2, swing: 5, maxList: 4 };
+const nm = r => `${r.name}${f1(r.dayChange)}`;
 
 function compose({ test, slot, now }) {
   const T = buildTW(now); const J = buildJP();
   if (!T) throw new Error('台股盤中資料尚未就緒');
   const site = process.env.SITE_URL || `https://${(process.env.GITHUB_REPOSITORY_OWNER || 'lindamark91').toLowerCase()}.github.io/sector-radar/`;
-  const nowTxt = twTime(now.toISOString());
+  const q = new Map(T.live.quotes.map(x => [x.code, x]));
+  const L = T.liquid; // 近 5 日均量夠的個股，避免冷門股雜訊
   const idx = T.live.indices?.tse;
-  const topSec = T.sectors.slice(0, 3);
-  const L = [];
-  L.push(`${test ? '【測試】' : ''}盤中強勢股摘要｜${T.liveDate} ${slot || nowTxt.slice(-5)}`);
-  L.push('');
-  L.push('▍三行重點');
-  L.push(`1. 大盤：加權指數 ${idx ? f1(idx.change) : '—'}，上漲 ${T.up} 家／下跌 ${T.down} 家（共 ${T.priced} 檔）`);
-  L.push(`2. 台股強勢族群：${topSec.map(s => `${s.name} ${f1(s.average)}`).join('、') || '—'}`);
-  L.push(`3. 強勢股 ${T.strong.length} 檔符合條件${J?.sectors[0] ? `；日股領漲：${J.sectors.slice(0, 2).map(s => `${s.name} ${f1(s.average)}`).join('、')}` : ''}`);
-  L.push('');
-  L.push('▍台股族群排行（平均漲跌｜上漲家數比｜量比對5日均量）');
-  T.sectors.slice(0, 8).forEach((s, i) => L.push(`${i + 1}. ${s.name}　${f1(s.average)}｜${fpct(s.upRatio)}｜${fx(s.volRatio5)}`));
-  L.push('');
-  const top = (T.strong.length ? T.strong : T.liquid.slice().sort((a, b) => b.dayChange - a.dayChange)).slice(0, 10);
-  L.push(`▍台股強勢股 Top ${top.length}${T.strong.length ? '' : '（無個股符合量價條件，改列漲幅前段）'}`);
-  L.push('代號 名稱｜族群｜漲跌｜量比｜備註');
-  top.forEach((r, i) => L.push(`${i + 1}. ${r.code} ${r.name}｜${r.sector}｜${f1(r.dayChange)}｜${fx(r.volRatio5)}｜${note(r)}`));
-  L.push('');
-  if (J) {
-    L.push('▍日股強勢族群（平均漲跌｜上漲家數比）＋代表股');
-    J.sectors.slice(0, 5).forEach((s, i) => {
-      const reps = s.members.filter(m => m.dayChange != null && (m.avgVol5 ?? 0) >= RULE.minAvgVol5JP).slice(0, 3).map(m => `${m.code} ${m.name} ${f1(m.dayChange)}`);
-      L.push(`${i + 1}. ${s.name}　${f1(s.average)}｜${fpct(s.upRatio)}`);
-      if (reps.length) L.push(`　代表：${reps.join('；')}`);
-    });
-  } else L.push('▍日股：資料尚未就緒');
-  L.push('');
-  L.push('▍篩選條件與資料時間');
-  L.push(`強勢股：當日漲幅 ≥ ${RULE.minChange}%、量比（盤中依經過時間換算後對近 5 日均量）≥ ${RULE.minVolRatio5}x、近 5 日均量 ≥ ${RULE.minAvgVol5TW / 1000} 張；依漲幅排序`);
-  L.push(`族群：上市櫃普通股依產業別分組，有報價成員 ≥ ${RULE.minSectorCount} 檔，依成員平均漲跌排序`);
-  L.push(`台股報價時間 ${twTime(T.live.sourceTime)}（延遲約 ${T.live.delayMinutes ?? '—'} 分）${J ? `；日股 ${twTime(J.live.sourceTime)}（台北時間）` : ''}`);
-  L.push('');
-  L.push(`網站：${site}`);
-  L.push('');
-  L.push('本信為自動整理，非投資建議');
-  return L.join('\n');
+  const out = [];
+  out.push(`${test ? '【測試】' : ''}⚡盤中異動 ${slot || twTime(now.toISOString()).slice(-5)}｜加權 ${idx ? f1(idx.change) : '—'}｜漲${T.up} 跌${T.down}`);
+
+  const mkt = avg(T.rows.map(r => r.dayChange)) ?? 0;
+  // 族群急拉：平均 ≥2.5%，且明顯強過大盤（多 1 個百分點）或放量 1.5 倍
+  const hot = T.sectors.filter(s => s.average >= ANOM.sectorAvg && (s.average - mkt >= 1 || (s.volRatio5 ?? 0) >= ANOM.sectorVol)).slice(0, 3);
+  const cold = T.sectors.filter(s => s.average <= -ANOM.sectorAvg).slice(-2).reverse();
+  if (hot.length || cold.length) {
+    out.push('', '🔥族群急動');
+    for (const s of hot) out.push(`・${s.name} ${f1(s.average)}，量${fx(s.volRatio5)}：${s.members.filter(m => (m.avgVol5 ?? 0) >= RULE.minAvgVol5TW).slice(0, 3).map(m => m.name).join('、')}`);
+    for (const s of cold) out.push(`・${s.name} ${f1(s.average)}（重挫）`);
+  }
+
+  const lu = L.filter(r => r.dayChange >= 9.5).sort((a, b) => (b.volRatio5 ?? 0) - (a.volRatio5 ?? 0));
+  const ld = L.filter(r => r.dayChange <= -9.5);
+  if (lu.length || ld.length) {
+    out.push('', `🚀漲停 ${lu.length} 檔${ld.length ? `｜跌停 ${ld.length} 檔` : ''}`);
+    if (lu.length) out.push(`・${lu.slice(0, 5).map(r => `${r.name}(${r.code})`).join('、')}${lu.length > 5 ? ' 等' : ''}`);
+    if (ld.length) out.push(`・跌停：${ld.slice(0, 3).map(r => `${r.name}(${r.code})`).join('、')}`);
+  }
+
+  const burst = L.filter(r => r.dayChange >= ANOM.burstChange && r.dayChange < 9.5 && (r.volRatio5 ?? 0) >= ANOM.burstVol).sort((a, b) => b.volRatio5 - a.volRatio5).slice(0, ANOM.maxList);
+  const crash = L.filter(r => r.dayChange <= ANOM.crash && r.dayChange > -9.5 && (r.volRatio5 ?? 0) >= ANOM.crashVol).sort((a, b) => a.dayChange - b.dayChange).slice(0, 3);
+  if (burst.length || crash.length) {
+    out.push('', '📈爆量異動');
+    for (const r of burst) out.push(`・${r.code} ${r.name} ${f1(r.dayChange)} 量${fx(r.volRatio5)}`);
+    for (const r of crash) out.push(`・${r.code} ${r.name} ${f1(r.dayChange)} 量${fx(r.volRatio5)}（爆量重挫）`);
+  }
+
+  // 盤中翻轉：曾漲 ≥5% 後翻黑、曾跌 ≥5% 後翻紅
+  const flips = [];
+  for (const r of L) {
+    const x = q.get(r.code); if (!x?.previousClose || x.high == null || x.low == null) continue;
+    const hi = (x.high / x.previousClose - 1) * 100, lo = (x.low / x.previousClose - 1) * 100;
+    if (hi >= ANOM.swing && r.dayChange <= 0) flips.push({ r, t: `開高翻黑（最高${f1(hi)}→${f1(r.dayChange)}）`, k: hi - r.dayChange });
+    else if (lo <= -ANOM.swing && r.dayChange >= 0) flips.push({ r, t: `急跌翻紅（最低${f1(lo)}→${f1(r.dayChange)}）`, k: r.dayChange - lo });
+  }
+  if (flips.length) {
+    out.push('', '🔄盤中翻轉');
+    for (const f of flips.sort((a, b) => b.k - a.k).slice(0, 3)) out.push(`・${f.r.code} ${f.r.name} ${f.t}`);
+  }
+
+  if (out.length === 1) out.push('', '目前沒有明顯異動。');
+  if (J?.sectors.length) {
+    // 日股前 3 強族群，各附一檔代表股：上漲成員中今日成交金額最大者
+    const rep = s => s.members.filter(m => m.dayChange > 0 && m.volume != null && m.price != null).sort((a, b) => b.volume * b.price - a.volume * a.price)[0];
+    out.push('', '🇯🇵日股強勢族群');
+    for (const s of J.sectors.slice(0, 3)) { const r = rep(s); out.push(`・${s.name} ${f1(s.average)}${r ? `（${r.code} ${r.name.replace(/[\s　]+/g, '')} ${f1(r.dayChange)}）` : ''}`); }
+  }
+  out.push('', `報價 ${twTime(T.live.sourceTime).slice(-5)}（延遲約${T.live.delayMinutes ?? '—'}分）｜量比＝對近5日均量｜只看5日均量≥${RULE.minAvgVol5TW / 1000}張`);
+  out.push(site);
+  out.push('本信為自動整理，非投資建議');
+  return out.join('\n');
 }
 
 async function send(text) {
