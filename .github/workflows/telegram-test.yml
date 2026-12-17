@@ -1,0 +1,38 @@
+# 手動送一則 Telegram 測試摘要。獨立於「更新網站」，不會被盤中接力排隊取消。
+name: Telegram 測試
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: 取出資料分支 state
+        run: |
+          git fetch origin state:state
+          git worktree add data state
+      - name: 還原盤中快取（只讀，不回存）
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            data/tw/live.json
+            data/jp/live.json
+            data/us/live.json
+            data/index/us-quotes.json
+            data/jp/history.json
+            data/tw/announcements-tse.json
+            data/tw/announcements-otc.json
+          key: radar-${{ github.run_id }}
+          restore-keys: radar-
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: 送測試摘要
+        env:
+          DATA_DIR: data
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: node scripts/telegram-digest.js --test
