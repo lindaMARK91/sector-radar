@@ -40,7 +40,7 @@ function processImports() {
   fs.mkdirSync(path.dirname(gi), { recursive: true });
   fs.writeFileSync(gi, ['tw/live.json', 'jp/live.json', 'us/live.json', 'index/us-quotes.json', 'jp/history.json', 'tw/announcements-*.json', '*.tmp', ''].join('\n'));
   processImports();
-  const forced = (process.env.FORCE_JOB || '').split(',').map(s => s.trim()).filter(Boolean);
+  const forced = (process.env.FORCE_JOB || '').split(',').map(s => s.trim()).filter(Boolean).filter(n => n !== 'telegram-test'); // telegram-test 由 telegram-digest.js 處理
   const names = forced.length ? forced : Object.keys(jobs.JOBS).filter(n => jobs.due(n));
   console.log('本次執行：', names.join(', ') || '（無到期工作）');
   for (const n of names) {
