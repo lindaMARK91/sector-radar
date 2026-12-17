@@ -123,7 +123,12 @@ function compose({ test, slot, now }) {
   }
 
   if (out.length === 1) out.push('', '目前沒有明顯異動。');
-  if (J?.sectors.length) out.push('', `🇯🇵日股：${J.sectors.slice(0, 2).map(s => `${s.name}${f1(s.average)}`).join('、')}`);
+  if (J?.sectors.length) {
+    // 日股前 3 強族群，各附一檔代表股：上漲成員中今日成交金額最大者
+    const rep = s => s.members.filter(m => m.dayChange > 0 && m.volume != null && m.price != null).sort((a, b) => b.volume * b.price - a.volume * a.price)[0];
+    out.push('', '🇯🇵日股強勢族群');
+    for (const s of J.sectors.slice(0, 3)) { const r = rep(s); out.push(`・${s.name} ${f1(s.average)}${r ? `（${r.code} ${r.name.replace(/[\s　]+/g, '')} ${f1(r.dayChange)}）` : ''}`); }
+  }
   out.push('', `報價 ${twTime(T.live.sourceTime).slice(-5)}（延遲約${T.live.delayMinutes ?? '—'}分）｜量比＝對近5日均量｜只看5日均量≥${RULE.minAvgVol5TW / 1000}張`);
   out.push(site);
   out.push('本信為自動整理，非投資建議');
