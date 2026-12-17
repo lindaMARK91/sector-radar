@@ -1,0 +1,27 @@
+# 永豐 Shioaji 首次使用的模擬測試（模擬登入＋模擬下單，不會成交），以及審核狀態查詢。
+# 平日 08:00–18:00（台北）執行；repo 為公開，紀錄不印出帳號個資。
+name: 永豐模擬測試
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'test＝跑模擬測試；check＝查詢是否已通過審核'
+        type: choice
+        options: [test, check]
+        default: test
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -q shioaji
+      - name: 執行
+        env:
+          SHIOAJI_API_KEY: ${{ secrets.SHIOAJI_API_KEY }}
+          SHIOAJI_SECRET_KEY: ${{ secrets.SHIOAJI_SECRET_KEY }}
+        run: python scripts/shioaji_sim_test.py ${{ github.event.inputs.mode }}

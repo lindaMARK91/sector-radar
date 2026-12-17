@@ -40,7 +40,10 @@ function sectorStats(rows) {
 }
 
 function buildTW(now) {
-  const uni = store.get('tw/universe'); const live = store.get('tw/live');
+  const uni = store.get('tw/universe'); const yl = store.get('tw/live');
+  // 有 15 分鐘內的永豐即時快照就用它（指數仍取 Yahoo），否則用 Yahoo 延遲報價
+  const sj = store.get('tw/sj-live');
+  const live = sj?.fetchedAt && now - new Date(sj.fetchedAt) < 15 * 60000 && sj.quotes?.length > 1000 ? { ...sj, indices: yl?.indices } : yl;
   if (!uni || !live) return null;
   const hist = tw.loadHistory(66);
   const liveDate = Radar.localParts('TW', new Date(live.sourceTime)).date;
@@ -129,7 +132,7 @@ function compose({ test, slot, now }) {
     out.push('', '🇯🇵日股強勢族群');
     for (const s of J.sectors.slice(0, 3)) { const r = rep(s); out.push(`・${s.name} ${f1(s.average)}${r ? `（${r.code} ${r.name.replace(/[\s　]+/g, '')} ${f1(r.dayChange)}）` : ''}`); }
   }
-  out.push('', `報價 ${twTime(T.live.sourceTime).slice(-5)}（延遲約${T.live.delayMinutes ?? '—'}分）｜量比＝對近5日均量｜只看5日均量≥${RULE.minAvgVol5TW / 1000}張`);
+  out.push('', `報價 ${twTime(T.live.sourceTime).slice(-5)}（${T.live.delayMinutes === 0 ? '永豐即時' : `延遲約${T.live.delayMinutes ?? '—'}分`}）｜量比＝對近5日均量｜只看5日均量≥${RULE.minAvgVol5TW / 1000}張`);
   out.push(site);
   out.push('本信為自動整理，非投資建議');
   return out.join('\n');
@@ -165,6 +168,11 @@ function dueSlot(now, sent) {
   const test = args.includes('--test') || /telegram-test/.test(process.env.FORCE_JOB || '');
   const dry = args.includes('--dry');
   const now = new Date();
+  if (args.includes('--due')) { // 給 workflow 判斷要不要先抓永豐快照：到期回 0，否則回 3
+    const d = dueSlot(now, store.get('notify/telegram-sent', []));
+    console.log(d ? `時段 ${d.slot} 到期` : '不在通知時段');
+    process.exitCode = d ? 0 : 3; return;
+  }
   if (test || dry) { const t = compose({ test: true, now }); if (dry) console.log(t); else { await send(t); console.log('已送出測試訊息'); } return; }
   if (!process.env.TELEGRAM_BOT_TOKEN) { console.log('未設定 TELEGRAM_BOT_TOKEN，略過'); return; }
   const sent = store.get('notify/telegram-sent', []);
