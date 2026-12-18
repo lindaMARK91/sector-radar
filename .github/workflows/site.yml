@@ -96,7 +96,7 @@ jobs:
           if node scripts/telegram-digest.js --due || echo "$FORCE_JOB" | grep -q telegram-test; then
             pip install -q shioaji && python scripts/shioaji_snapshot.py
           fi
-      # 台股交易日 10:00、11:20（台北）送盤中強勢股摘要到自己的 Telegram；失敗不影響網站更新
+      # 台股交易日 09:30、10:30（台北）送盤中強勢股摘要到自己的 Telegram；失敗不影響網站更新
       - name: 盤中強勢股 Telegram 摘要
         continue-on-error: true
         env:

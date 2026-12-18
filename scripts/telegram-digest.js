@@ -1,5 +1,5 @@
 'use strict';
-// 盤中強勢股 Telegram 摘要：台股交易日 10:00、11:20（台北時間）各送一次到自己的 Telegram。
+// 盤中強勢股 Telegram 摘要：台股交易日 09:30、10:30（台北時間）各送一次到自己的 Telegram。
 // 在「更新網站」Actions 盤中接力裡執行：每次跑都檢查是否到了該送的時段、今天是否已送過。
 // 用法：node scripts/telegram-digest.js           依時段判斷，到期才送
 //       node scripts/telegram-digest.js --test    立刻送一則測試（標題加「測試」）
@@ -10,8 +10,8 @@ const tw = require('../sources/tw');
 const jp = require('../sources/jp');
 const Radar = require('../public/radar-core.js');
 
-const SLOTS = ['10:00', '11:20']; // 台北時間
-const GRACE_MIN = 45;             // 排程延遲時，時段後 45 分鐘內仍補送
+const SLOTS = ['09:30', '10:30']; // 台北時間
+const GRACE_MIN = 30;             // 排程延遲時，時段後 30 分鐘內仍補送
 const RULE = { minChange: 3, minVolRatio5: 1.5, minAvgVol5TW: 500000, minAvgVol5JP: 100000, minSectorCount: 5 };
 
 const avg = a => { const v = a.filter(x => x != null && Number.isFinite(x)); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; };

@@ -117,7 +117,7 @@ python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segmen
 
 ## 盤中強勢股 Telegram 摘要
 
-台股交易日 10:00、11:20（台北時間）由「更新網站」Actions 自動送一則摘要到你的 Telegram（`scripts/telegram-digest.js`）。
+台股交易日 09:30、10:30（台北時間）由「更新網站」Actions 自動送一則摘要到你的 Telegram（`scripts/telegram-digest.js`）。
 
 1. 在 Telegram 找 @BotFather，輸入 `/newbot` 建立機器人，取得 bot token。
 2. 對你的新機器人按「開始」並隨便傳一句話，再到 @userinfobot 取得你的 chat id（一串數字）。
