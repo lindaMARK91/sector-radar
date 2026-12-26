@@ -104,12 +104,41 @@ function evaluate(market, x, data, extra = {}, today = '') {
     if (has(x.mg)) set('twChips', x.mg > 20 ? false : null, `融資近 5 日 ${s(x.mg)}${x.mg > 20 ? '，增加過快' : '；當沖與隔日沖請自行確認'}`, data.dates?.margin);
     if (has(x.bc)) set('twHolders', x.bc > 0, `千張大戶 ${f(x.bp, 2)}%，較前一週 ${s(x.bc, 2, ' 點')}`, data.dates?.tdcc);
   }
+  if (market !== 'TW' && x.fin) {
+    const F = x.fin, m = { rev: ['營收'], op: ['營益'], ni: ['淨利'] }, parts = [];
+    let ok = true;
+    for (const k of ['rev', 'op', 'ni']) if (F[k]) { const [a, b] = F[k], good = a > 0 && a > b; if (!good) ok = false; parts.push(`${m[k][0]}${a <= 0 ? '虧損' : b <= 0 ? '轉盈' : `年增 ${a / b > 10.99 ? '逾 +999%' : s((a / b - 1) * 100, 0)}`}`); }
+    if (F.rev && F.gp && F.rev[0] > 0 && F.rev[1] > 0) { const d = (F.gp[0] / F.rev[0] - F.gp[1] / F.rev[1]) * 100; if (d < -2) ok = false; parts.push(`毛利率 ${s(d, 1, ' 點')}`); }
+    set('earnings', ok, `${F.d.slice(0, 7)} 季：${parts.join('、')}`, F.d);
+    if (market === 'JP') set('jpEarnings', ok ? true : null, `${F.d.slice(0, 7)} 季：${parts.join('、')}${ok ? '' : '；是否上修請自行確認'}`, F.d);
+  }
   if (market === 'US') {
     if (has(x.uv)) set('usVolume', x.uv > 1, `上漲日均量是下跌日的 ${f(x.uv, 2)} 倍`);
     const e = data.etfs?.[x.s], t = trendOf(e);
     if (t) set('usEtf', t === 'bull', `${e.name}：${TRENDS[t].name}，股價 ${f(e.p, 2)}、20MA ${f(e.m20, 2)}、60MA ${f(e.m60, 2)}`, e.d);
   }
   return out;
+}
+
+// 系統篩選：先過門檻，再依自動檢核的符合數排序。待確認的項目不算分，也不會當成通過
+const SCREEN = { size: 20, maxPerSector: 5, minTurnover: { TW: 3e7, JP: 3e8, US: 2e7 } };
+const byStrength = (a, b) => (b.x.r60 ?? 0) - (a.x.r60 ?? 0) || a.code.localeCompare(b.code);
+// 門檻：成交金額足夠、趨勢多頭、強於大盤、近 5 日沒有爆量下跌、不是處置或變更交易股
+function eligible(market, data) {
+  const out = [];
+  for (const [code, x] of Object.entries(data.stocks || {})) {
+    if (!(x.tv >= SCREEN.minTurnover[market]) || x.dump || x.rs || trendOf(x) !== 'bull') continue;
+    const checks = evaluate(market, x, data); if (checks.strength.value !== true) continue;
+    out.push({ code, x, checks });
+  }
+  return out.sort(byStrength);
+}
+function screen(market, data) {
+  const all = eligible(market, data).map(r => ({ ...r, ...score(market, r.checks), ready: r.checks.entry.value === true, hot: bias(r.x.p, r.x.m20) >= 15 }));
+  all.sort((a, b) => b.score - a.score || b.ready - a.ready || byStrength(a, b));
+  const n = {}, rows = [];
+  for (const r of all) { if (rows.length >= SCREEN.size) break; if ((n[r.x.s] || 0) >= SCREEN.maxPerSector) continue; n[r.x.s] = (n[r.x.s] || 0) + 1; rows.push(r); }
+  return { rows, passed: all.length, total: Object.keys(data.stocks || {}).length };
 }
 
 const gradeOf = n => (n >= 8 ? 'A' : n >= 6 ? 'B' : 'C');
@@ -223,5 +252,5 @@ function mergeItems(a, b) {
   return out;
 }
 
-return { MARKETS, STATUS, TRENDS, GRADES, checksOf, trendOf, tradingDaysUntil, evaluate, score, gradeOf, mergeChecks, position, sharesText, buildPrompt, cleanItem, cleanFunds, newId, parseImport, mergeItems };
+return { MARKETS, STATUS, TRENDS, GRADES, checksOf, trendOf, tradingDaysUntil, evaluate, SCREEN, eligible, screen, score, gradeOf, mergeChecks, position, sharesText, buildPrompt, cleanItem, cleanFunds, newId, parseImport, mergeItems };
 });

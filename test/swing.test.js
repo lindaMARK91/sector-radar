@@ -96,3 +96,26 @@ test('匯入：驗證版本、略過壞資料、重算分數、合併留較新�
   assert.deepEqual(C.mergeItems([old], r.items).map(x => x.id), ['TW-2330-a']);
   assert.equal(C.mergeItems([{ ...old, status: 'closed' }], r.items).length, 2);
 });
+
+const up = (over = {}) => ({ n: 'x', s: '甲', p: 110, d: '2026-12-24', m10: 109, m20: 105, m60: 100, m60p: 98, r20: 10, r60: 20, vr5: 0.8, tv: 1e9, ...over });
+const world = stocks => ({ index: [{ id: 'twii', name: '加權', r20: 1, r60: 2 }], sectors: { 甲: { rank: 1, of: 3, r20: 10, strong: 3 } }, stocks });
+test('系統篩選：門檻、排序、同族群上限，待確認不計分', () => {
+  const d = world({ 1001: up(), 1002: up({ tv: 1e6 }), 1003: up({ dump: '2026-12-23' }), 1004: up({ rs: '處置中' }), 1005: up({ r60: 1 }), 1006: up({ p: 99 }), 1007: up({ s: '乙', yoy: 20, rm: '2026-11' }), 1008: { n: '缺資料', s: '甲', p: 10, tv: 1e9 } });
+  const q = C.screen('TW', d);
+  assert.deepEqual(q.rows.map(r => r.code).sort(), ['1001', '1007']); assert.equal(q.total, 8);
+  for (const r of q.rows) { assert.equal(r.score, Object.values(r.checks).filter(c => c.value === true).length); assert.equal(r.checks.catalyst.value, null); }
+  const many = world(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [2000 + i, up({ r60: 20 + i, s: i < 20 ? '甲' : `族${i}` })])));
+  const m = C.screen('TW', many);
+  assert.equal(m.passed, 30); assert.equal(m.rows.filter(r => r.x.s === '甲').length, 5); assert.equal(m.rows.length, 15); assert.equal(m.rows[0].code, '2019');
+});
+test('日美財報：對齊去年同季、虧損與轉盈、日股未成長時保留上修待確認', () => {
+  const t = (k, o) => ({ meta: { type: [k] }, [k]: Object.entries(o).map(([asOfDate, raw]) => ({ asOfDate, reportedValue: { raw } })) });
+  const F = S.parseFin({ timeseries: { result: [t('quarterlyNetIncome', { '2025-09-28': 10, '2026-06-28': 5, '2026-09-27': 15 }), t('quarterlyOperatingRevenue', { '2026-09-27': 100 }), { meta: { type: ['quarterlyGrossProfit'] } }] } });
+  assert.deepEqual([F.d, F.ni, F.rev, F.gp], ['2026-09-27', [15, 10], null, null]);
+  assert.equal(S.parseFin({ timeseries: { result: [t('quarterlyNetIncome', { '2026-06-28': 5, '2026-09-27': 15 })] } }), null);
+  const ev = (m, ni) => C.evaluate(m, { p: 1, fin: { d: '2026-09-30', ni } }, { index: [] });
+  assert.equal(ev('US', [15, 10]).earnings.value, true); assert.equal(ev('US', [-5, -10]).earnings.value, false);
+  assert.match(ev('US', [5, -1]).earnings.evidence, /轉盈/);
+  const jp = ev('JP', [5, 10]); assert.deepEqual([jp.earnings.value, jp.jpEarnings.value], [false, null]);
+  assert.deepEqual([S.usSector('Technology', 'Semiconductors'), S.usSector('Healthcare', 'Biotechnology'), S.usSector('', '')], ['半導體', '生技製藥', null]);
+});

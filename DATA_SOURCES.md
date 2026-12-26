@@ -81,6 +81,8 @@
 |---|---|---|---|
 | 日經 225、1306 ETF、美元兌日圓日線 | Yahoo Finance | 日股大盤狀態、相對強度、匯率 | Yahoo 沒有 TOPIX 日線，用追蹤 TOPIX 的 1306 ETF 代表 |
 | S&P 500、QQQ、費城半導體日線 | Yahoo Finance | 美股大盤狀態、相對強度 | |
-| XLE、XRT、IGV、XLV、CIBR、XBI 日線 | Yahoo Finance | 美股六族群的板塊 ETF | 對應表在 `sources/swing.js` |
+| S&P 500 成分股日線與類股分類 | 名單來自 SPY 持倉，資料來自 Yahoo Finance | 美股篩選範圍 | 每天收盤後一次，只存特徵；分類查過就沿用 |
+| 日美股季度營收、毛利、營益、淨利 | Yahoo Finance fundamentals-timeseries | 業績底氣、日股決算成長 | 只查通過門檻的股票；金融業沒有毛利與營益 |
+| XLE、XRT、IGV、SMH 等 16 檔日線 | Yahoo Finance | 美股族群的板塊 ETF | 對應表在 `sources/swing.js` |
 
-沒有接入、需使用者自行確認：投信持股比率、當沖率、隔日沖分點、日股決算與信用倍率、美股財報預期與財報日。
+沒有接入、需使用者自行確認：投信持股比率、當沖率、隔日沖分點、日股業績上修與信用倍率、美股財報預期與財報日。
