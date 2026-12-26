@@ -132,6 +132,8 @@ python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segmen
 
 設定 `SHIOAJI_API_KEY`、`SHIOAJI_SECRET_KEY` 兩個 secrets 後，摘要時段會先用永豐快照抓上市櫃即時報價（`scripts/shioaji_snapshot.py`），失敗時自動改回 Yahoo 延遲報價。首次使用需在平日 08:00–18:00 跑一次 Actions「永豐模擬測試」（mode=test），約 5 分鐘後再以 mode=check 確認審核通過。
 
+永豐即時報價只用在 Telegram 摘要，不會存進公開的 `state` 分支，也不會放上網站；網站維持延遲報價。
+
 ## 成長股名單（每晚更新）
 
 台股、投資期 3～6 個月。規則全部在 `lib/growth-score.js`：先淘汰（成交金額、本業虧損、營收年增、本益比、離季線、融資維持率、處置與變更交易），再依成長 50%、動能 25%、法人 10%、技術位置 10%、估值 5% 計分。名單最多 20 檔、同產業最多 5 檔；跌出前 80 名、連 10 天收在季線下、營收連兩個月年增轉負、或本業轉虧就剔除，漲多或本益比升高不剔除；加權指數在季線下時不加新股票。

@@ -36,9 +36,9 @@ function processImports() {
 
 (async () => {
   const gi = path.join(require('../lib/config').dataDir, '.gitignore');
-  // 盤中報價與可重抓的大檔放 Actions 快取，不寫入資料分支
+  // 盤中報價與可重抓的大檔放 Actions 快取，不寫入資料分支；永豐即時快照只給 Telegram 摘要用，不可公開
   fs.mkdirSync(path.dirname(gi), { recursive: true });
-  fs.writeFileSync(gi, ['tw/live.json', 'jp/live.json', 'us/live.json', 'index/us-quotes.json', 'jp/history.json', 'tw/announcements-*.json', '*.tmp', ''].join('\n'));
+  fs.writeFileSync(gi, ['tw/live.json', 'tw/sj-live.json', 'jp/live.json', 'us/live.json', 'index/us-quotes.json', 'jp/history.json', 'tw/announcements-*.json', '*.tmp', ''].join('\n'));
   processImports();
   const forced = (process.env.FORCE_JOB || '').split(',').map(s => s.trim()).filter(Boolean).filter(n => n !== 'telegram-test'); // telegram-test 由 telegram-digest.js 處理
   const names = forced.length ? forced : Object.keys(jobs.JOBS).filter(n => jobs.due(n));

@@ -9,6 +9,7 @@ import sys
 import time
 from datetime import datetime, timezone
 
+from sj_quiet import safe_error, say  # 必須在 shioaji 之前
 import shioaji as sj
 
 DATA = os.environ.get("DATA_DIR", "data")
@@ -17,7 +18,7 @@ DATA = os.environ.get("DATA_DIR", "data")
 def main():
     key, secret = os.environ.get("SHIOAJI_API_KEY"), os.environ.get("SHIOAJI_SECRET_KEY")
     if not key or not secret:
-        print("未設定永豐金鑰，略過")
+        say("未設定永豐金鑰，略過")
         return
     with open(os.path.join(DATA, "tw", "universe.json"), encoding="utf-8") as f:
         codes = [s["code"] for s in json.load(f)["stocks"]]
@@ -48,12 +49,12 @@ def main():
     os.makedirs(os.path.join(DATA, "tw"), exist_ok=True)
     with open(os.path.join(DATA, "tw", "sj-live.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False)
-    print(f"永豐快照 {len(quotes)} 檔，缺 {len(missing)} 檔")
+    say(f"永豐快照 {len(quotes)} 檔，缺 {len(missing)} 檔")
 
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as e:  # 失敗時摘要自動改用 Yahoo 延遲報價
-        print(f"永豐快照失敗：{e}", file=sys.stderr)
+        say(f"永豐快照失敗：{safe_error(e)}")
         sys.exit(1)
