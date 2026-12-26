@@ -107,7 +107,7 @@ function estimateCost(series) { // [{balance, close}] 由舊到新
   return q > 0 ? lots.reduce((a, l) => a + l.q * l.c, 0) / q : null;
 }
 
-function buildRanking({ asOf } = {}) {
+function buildRanking({ asOf, limit = 100 } = {}) {
   const uni = store.get('tw/universe');
   const info = new Map((uni?.stocks || []).map(s => [s.code, s]));
   const keys = store.list('margin/days');
@@ -132,7 +132,7 @@ function buildRanking({ asOf } = {}) {
     }
   }
   rows.sort((a, b) => a.ratio - b.ratio);
-  return { date: last.date, rows: rows.slice(0, 100).map((r, i) => ({ rank: i + 1, ...r })), universe: rows.length, windowDays: days.length };
+  return { date: last.date, rows: rows.slice(0, limit).map((r, i) => ({ rank: i + 1, ...r })), universe: rows.length, windowDays: days.length };
 }
 
 // ---------- CSV 匯入（授權未就緒時）----------

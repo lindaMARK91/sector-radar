@@ -20,6 +20,7 @@
 | 個股調查 | `sources/insight.js` | 點擊才查：分時、VWAP、5／15 分量能、均線與突破、漲幅、族群排名、相對市場、公告、消息 |
 | Podcast | `sources/podcasts.js` | 單集 JSON 檔、程式化全文搜尋與別名，不呼叫 AI |
 | 盤後 | `sources/margin.js` | 融資餘額（億元）、全市場維持率、TOP 100、CSV 匯入、快照與更新紀錄 |
+| 成長股名單 | `sources/growth.js`、`lib/growth-score.js` | 每晚計分、淘汰與名單進出；計分規則與回測共用同一份 |
 | 前端 | `public/` | 原生 JS／CSS，電腦與手機版 |
 | 工具 | `tools/` | 本機轉錄（TXT／MD／SRT）、摘要圖產生、Podcast 匯入 |
 
@@ -52,6 +53,7 @@ npm test                             # 31 項測試
 - `tw-financials`：台灣 07:40、19:40 抓最新一季綜合損益表（EPS、毛利率、營益率）
 - `tw-valuation`：平日 16:30 抓本益比、殖利率、股價淨值比，未公布時 17:30、19:00、21:40 補查；首次會分批回補近兩年每週資料
 - `tw-insider`：台灣 09:20、20:50 抓董監持股與質押（每月）、上市股利分派、上市櫃除權息預告
+- `tw-growth`：平日 19:10 產生成長股名單，21:45、23:15 隨融資與補查資料重算同一天
 - `tw-inst`：平日 16:40 抓三大法人買賣超，未公布時 17:30、18:45、20:15、22:00 補查；首次回補近 25 個交易日
 
 | 工作 | 時間 | 未公布／失敗 |
@@ -129,3 +131,16 @@ python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segmen
 ### 改用永豐 Shioaji 即時報價（選用）
 
 設定 `SHIOAJI_API_KEY`、`SHIOAJI_SECRET_KEY` 兩個 secrets 後，摘要時段會先用永豐快照抓上市櫃即時報價（`scripts/shioaji_snapshot.py`），失敗時自動改回 Yahoo 延遲報價。首次使用需在平日 08:00–18:00 跑一次 Actions「永豐模擬測試」（mode=test），約 5 分鐘後再以 mode=check 確認審核通過。
+
+## 成長股名單（每晚更新）
+
+台股、投資期 3～6 個月。規則全部在 `lib/growth-score.js`：先淘汰（成交金額、本業虧損、營收年增、本益比、離季線、融資維持率、處置與變更交易），再依成長 50%、動能 25%、法人 10%、技術位置 10%、估值 5% 計分。名單最多 20 檔、同產業最多 5 檔；跌出前 80 名、連 10 天收在季線下、營收連兩個月年增轉負、或本業轉虧就剔除，漲多或本益比升高不剔除；加權指數在季線下時不加新股票。
+
+- 每晚結果：`state` 分支 `tw/growth-latest.json`（頁面用）與 `tw/growth-days/<日期>.json`（進出紀錄）。同一天重跑會從前一個交易日的名單重新計算，不會重複累加。
+- 去年同季財報：`seed/tw-fin.json`（2025Q1～2026Q2），之後由 `tw-financials` 逐季累積。
+- 改規則後要重跑回測，頁面上的回測數字存在 `seed/growth-backtest.json`：
+
+```bash
+node tools/backtest/fetch.js <快取目錄> prices <state 分支目錄>   # 股價；另有 mops（財報、月營收）、inst-tse、inst-otc（法人），可中斷續跑
+node tools/backtest/run.js <快取目錄> <state 分支目錄> <結果.json> --publish
+```

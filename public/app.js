@@ -105,6 +105,7 @@ const StaticApi = {
     if (p === '/api/podcasts') return this.get('podcasts.json', 3600000);
     if (p === '/api/podcasts/search') return this.search(q.q || '', q.show || 'all', q.scope || 'all');
     if (p.startsWith('/api/podcasts/episode/')) return this.get(`episodes/${p.split('/').pop()}.json`, 3600000);
+    if (p === '/api/growth') return this.get('growth.json');
     if (p === '/api/rotation') return this.get('rotation.json');
     if (p === '/api/feed') return this.get('feed.json');
     if (p === '/api/stocks') return this.get('stocks.json', 3600000);
@@ -153,6 +154,9 @@ function setView(v) {
   $('viewRot').classList.toggle('hidden', v !== 'rotation');
   $('viewFeed').classList.toggle('hidden', v !== 'feed');
   $('viewStock').classList.toggle('hidden', v !== 'stock');
+  $('viewGrowth').classList.toggle('hidden', v !== 'growth');
+  $('btnGrowth').classList.toggle('on', v === 'growth');
+  if (v === 'growth') Growth.open();
   $('btnStock').classList.toggle('on', v === 'stock');
   if (v === 'stock') StockPage.open();
   $('btnFeed').classList.toggle('on', v === 'feed');
@@ -169,6 +173,7 @@ $('btnPodcast').onclick = () => setView(state.view === 'podcast' ? 'monitor' : '
 $('btnPost').onclick = () => setView(state.view === 'post' ? 'monitor' : 'post');
 $('btnFeed').onclick = () => setView(state.view === 'feed' ? 'monitor' : 'feed');
 $('btnRot').onclick = () => setView(state.view === 'rotation' ? 'monitor' : 'rotation');
+$('btnGrowth').onclick = () => setView(state.view === 'growth' ? 'monitor' : 'growth');
 $('btnStock').onclick = () => setView(state.view === 'stock' ? 'monitor' : 'stock');
 function openStockPage(code) { closeDrawer(); StockPage.code = code; setView('stock'); }
 $('marketTabs').onclick = e => {
@@ -986,6 +991,6 @@ const Post = {
   const h = location.hash.slice(1);
   if (MARKETS[h]) { state.market = h; [...$('marketTabs').children].forEach(x => x.classList.toggle('on', x.dataset.m === h)); }
   tickClock(); loadMarket(true); loadNews(); setInterval(loadNews, 60000);
-  if (['podcast', 'post', 'rotation', 'feed', 'stock'].includes(h)) setView(h);
+  if (['podcast', 'post', 'rotation', 'feed', 'stock', 'growth'].includes(h)) setView(h);
   else if (h.startsWith('stock/')) { const [, c, it] = h.split('/'); StockPage.code = decodeURIComponent(c || '') || null; if (it) StockPage.setItem(decodeURIComponent(it)); setView('stock'); }
 })();
