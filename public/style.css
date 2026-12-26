@@ -218,3 +218,13 @@ table.mini.wide th,table.mini.wide td{white-space:nowrap}
 .sqwchips button{border:1px solid var(--border);background:#fff;border-radius:999px;padding:4px 12px}
 .sqwchips button.on{border-color:var(--accent);color:var(--accent);background:#fff;font-weight:600}
 @media (max-width:640px){#sqWAddQ{width:150px!important}}
+/* 成長股名單 */
+.entries .grow{background:#ecfdf3;border-color:#a9dcc0;color:#1d6b46}
+.gbars{display:inline-flex;gap:2px;height:22px;align-items:flex-end;vertical-align:middle}
+.gbars i{display:flex;align-items:flex-end;width:8px;height:100%;background:var(--soft);border-radius:2px}.gbars b{display:block;width:100%;background:var(--accent);border-radius:2px}
+.gchg{display:grid;grid-template-columns:1fr 1fr;gap:14px;line-height:1.7}.gchg h3{margin-bottom:4px}
+.glim{margin:6px 0 10px;padding-left:20px;line-height:1.7}
+td.gwrap{white-space:normal;min-width:240px}
+#viewGrowth details p{margin:8px 0}#viewGrowth details h3{margin-top:12px}
+@media (max-width:640px){.gchg{grid-template-columns:1fr}}
+.gweak{background:#fff7e6;border:1px solid #f2d39b;color:#6b4500;border-radius:10px;padding:10px 12px;margin:0 0 12px;line-height:1.6}

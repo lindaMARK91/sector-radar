@@ -7,6 +7,7 @@ COPY sources ./sources
 COPY public ./public
 COPY scripts ./scripts
 COPY tools ./tools
+COPY seed ./seed
 COPY server.js ./
 RUN mkdir -p /data && chown -R node:node /data /app
 USER node
