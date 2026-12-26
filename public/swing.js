@@ -10,7 +10,7 @@ const SwingStore = {
   funds() { return SC.cleanFunds(this.read(this.fundsKey)); },
 };
 const Swing = {
-  market: 'TW', data: {}, drafts: {}, filter: { market: 'all', grade: 'all', status: 'open' }, picked: new Set(), pending: null, undo: null, msg: null, ticker: null,
+  market: 'TW', data: {}, drafts: {}, filter: { market: 'all', grade: 'all', status: 'open' }, picked: new Set(), manual: false, more: false, pending: null, undo: null, msg: null, ticker: null,
   today: () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }),
   marketToday: m => new Date().toLocaleDateString('en-CA', { timeZone: MARKETS[m].zone }),
   blank: m => ({ id: null, market: m, code: '', name: '', sector: '', price: null, priceDate: null, note: '', checks: SC.mergeChecks(m), plan: { entry: null, stop: null, target: null, riskPct: SwingStore.funds().riskPct }, extra: { nextEarnings: null, marginRatio: null }, status: 'watching' }),
@@ -34,12 +34,12 @@ const Swing = {
   async addFrom(market, code) { closeDrawer(); this.market = market; setView('swing'); await this.load(market); this.pick(code); $('swForm').scrollIntoView({ block: 'start' }); },
 
   shell() {
-    $('viewSwing').innerHTML = `<div id="swRoot"><div class="card" id="swTop"></div><div id="swMsg" aria-live="polite"></div>
-      <div class="sw-cols"><div class="card" id="swForm"></div><div class="card" id="swPlan"></div></div>
+    $('viewSwing').innerHTML = `<div id="swRoot"><div class="card" id="swTop"></div><div class="card" id="swPicks"></div><div id="swMsg" aria-live="polite"></div>
+      <div class="sw-cols hidden" id="swDetail"><div class="card" id="swForm"></div><div class="card" id="swPlan"></div></div>
       <div class="card" id="swList"></div><div class="card hidden" id="swAi"></div>
       <div class="tiny muted">評分、資金與清單只存在這台裝置的瀏覽器，不會上傳。自動檢核依公開的收盤與延遲資料計算，只用來整理想法，不是投資建議。</div></div>`;
   },
-  renderAll() { this.renderTop(); this.renderForm(); this.renderPlan(); this.renderList(); },
+  renderAll() { this.renderTop(); this.renderPicks(); this.renderForm(); this.renderPlan(); this.renderList(); },
 
   /* ----- 1. 大盤風向與計時器 ----- */
   mood() {
@@ -51,7 +51,7 @@ const Swing = {
   renderTop() {
     const m = this.market, d = this.data[m] || { index: [] }, o = this.mood(), t = SC.TRENDS[o.trend];
     const hint = { TW: '今晚觀察，例如加權與櫃買強弱、成交量', JP: '今晚觀察，例如日經與 TOPIX 強弱、日圓', US: '今晚觀察，例如 CPI、FOMC、非農等總經事件' }[m];
-    $('swTop').innerHTML = `<div class="row spread"><h2>波段選股 <span class="muted small">3～6 個月中線強勢股，每晚 10 分鐘</span></h2><div class="sw-timer" id="swTimer"></div></div>
+    $('swTop').innerHTML = `<div class="row spread"><h2>波段選股 <span class="muted small">3～6 個月中線強勢股，每晚自動篩選</span></h2><div class="sw-timer" id="swTimer"></div></div>
       <div class="row" style="margin-top:8px"><div class="tabs" role="tablist">${Object.entries({ TW: '🇹🇼 台股', JP: '🇯🇵 日股', US: '🇺🇸 美股' }).map(([k, l]) => `<button role="tab" aria-selected="${k === m}" class="${k === m ? 'on' : ''}" data-market="${k}">${l}</button>`).join('')}</div>
         <div class="row" role="group" aria-label="大盤狀態">${Object.entries(SC.TRENDS).map(([k, x]) => `<button data-trend="${k}" aria-pressed="${o.trend === k}">${x.name}</button>`).join('')}${o.by === 'user' ? '<button data-act="moodAuto">改回自動</button>' : ''}</div></div>
       ${d.error ? `<p class="muted small">市場資料讀取失敗：${esc(d.error)}。仍可手動評分。</p>` : ''}
@@ -70,6 +70,32 @@ const Swing = {
     if (t.running && state.view === 'swing') this.ticker = setTimeout(() => this.tick(), 250);
   },
 
+  /* ----- 今晚候選：系統從全部股票篩出來的名單 ----- */
+  picks() { const d = this.data[this.market]; return d?.ready ? (d.screened ||= SC.screen(this.market, d)) : null; },
+  renderPicks() {
+    const m = this.market, d = this.data[m], q = this.picks(), el = $('swPicks'), names = Object.fromEntries(SC.checksOf(m).map(c => [c.id, c.name]));
+    if (!q) { el.innerHTML = `<h2>今晚候選</h2><p class="muted small">${d ? '這個市場的資料還沒準備好，下次更新後會出現。' : '篩選中…'}</p>`; return; }
+    const unit = { TW: '3,000 萬元', JP: '3 億日圓', US: '2,000 萬美元' }[m], scope = { TW: '上市櫃股票', JP: '東證股票', US: 'S&P 500 與觀察名單' }[m], weak = this.mood().trend === 'weak';
+    const saved = new Set(SwingStore.all().items.filter(i => i.market === m && i.status !== 'closed').map(i => i.code));
+    const row = (r, i) => {
+      const by = v => Object.entries(r.checks).filter(([, c]) => c.value === v).map(([k]) => k), pass = by(true), fail = by(false), wait = by(null);
+      const pos = r.ready ? `<span class="badge ok">${weak ? '位階符合，等大盤' : '位階符合'}</span>` : r.hot ? '<span class="badge warn">漲多，等拉回</span>' : '<span class="badge">等進場訊號</span>';
+      return `<li class="sw-pick"><div class="sw-rank num">${i + 1}</div><div class="sw-pickmain"><div class="row"><a href="#swing" data-info="${esc(r.code)}"><b>${esc(r.x.n)}</b></a><span class="small muted">${esc(r.code)} · ${esc(r.x.s)}</span>${pos}${saved.has(r.code) ? '<span class="badge">已在清單</span>' : ''}</div>
+        <div class="small sw-nums">收盤 <b class="num">${fmt(r.x.p)}</b> · 20 日 <span class="${cls(r.x.r20)}">${sgn(r.x.r20, 1)}</span> · 60 日 <span class="${cls(r.x.r60)}">${sgn(r.x.r60, 1)}</span> · 月線 ${fmt(r.x.m20)} · 季線 ${fmt(r.x.m60)}</div>
+        ${r.checks.earnings.evidence ? `<div class="small">${esc(r.checks.earnings.evidence)}</div>` : ''}
+        <div class="sw-chips">${pass.map(k => `<span class="ok" title="${esc(r.checks[k].evidence)}">✓ ${esc(names[k])}</span>`).join('')}${fail.map(k => `<span class="no" title="${esc(r.checks[k].evidence)}">✗ ${esc(names[k])}</span>`).join('')}</div>
+        <div class="tiny muted">待確認：${wait.map(k => esc(names[k])).join('、')}</div>${r.checks.catalyst.evidence ? `<div class="tiny sw-weak">${esc(r.checks.catalyst.evidence)}</div>` : ''}</div>
+        <div class="sw-pickend"><div><b class="num">${r.score}</b><span class="small muted"> 分</span></div><div class="tiny muted">最高可到 ${r.max}</div><button data-pick="${esc(r.code)}">寫劇本</button></div></li>`;
+    };
+    el.innerHTML = `<div class="row spread"><h2>今晚候選 <span class="muted small">${esc(d.date || '')} 收盤，從 ${fmt(q.total, 0)} 檔${scope}篩出 ${q.passed} 檔，依符合項數排序</span></h2>${q.rows.length ? `<button data-act="aiTop">🤖 複製前 ${Math.min(5, q.rows.length)} 檔的 AI 健檢 Prompt</button>` : ''}</div>
+      ${weak ? '<div class="gweak" style="margin:10px 0 0"><b>大盤轉弱，這份名單先用來觀察。</b>等指數站回季線，再考慮進場。</div>' : ''}
+      ${q.rows.length ? `<ol class="sw-picks">${q.rows.slice(0, this.more ? 20 : 10).map(row).join('')}</ol>${!this.more && q.rows.length > 10 ? `<button data-act="more">再看 ${q.rows.length - 10} 檔</button>` : ''}` : '<p class="muted">今晚沒有股票通過門檻，不用勉強找標的。</p>'}
+      <details class="small" style="margin-top:10px"><summary>怎麼篩選與排序</summary><ul class="glim"><li>門檻：20 日平均成交金額至少 ${unit}、股價 > 月線 > 季線且季線上揚、20 日與 60 日漲幅都勝過大盤，近 5 日沒有爆量下跌${m === 'TW' ? '，也不是處置或變更交易股' : ''}。</li><li>排序：先看 10 項檢核中已確認符合的項數，再看進場位階，最後看 60 日漲幅。同族群最多 ${SC.SCREEN.maxPerSector} 檔。</li><li>待確認的項目沒有資料可以自動判斷，不計分，也不代表通過。</li></ul></details>`;
+  },
+  // 側欄只涵蓋看板上的股票；S&P 500 其他成分股直接開檢核明細
+  info(code) { if (this.market === 'US' && !this.data.US.board?.includes(code)) { this.pick(code); $('swForm').scrollIntoView({ block: 'start' }); } else openStock(this.market, code); },
+  draftFrom(code) { const m = this.market, x = this.data[m]?.stocks?.[code], d = { ...this.blank(m), code, name: x?.n || '', sector: x?.s || '', price: x?.p ?? null, priceDate: x?.d || null }; d.plan.entry = d.price; d.checks = SC.mergeChecks(m, {}, this.auto(d)); return d; },
+
   /* ----- 2. 評分表 ----- */
   auto(d) { const D = this.data[d.market] || { index: [], stocks: {} }; return SC.evaluate(d.market, D.stocks?.[d.code] || null, D, d.extra, this.marketToday(d.market)); },
   recheck() { const d = this.draft(); d.checks = SC.mergeChecks(d.market, d.checks, this.auto(d)); },
@@ -77,9 +103,8 @@ const Swing = {
   pick(code) {
     const m = this.market, x = this.data[m]?.stocks?.[code], old = SwingStore.all().items.find(i => i.market === m && i.code === code && i.status !== 'closed');
     if (old) { this.edit(old.id); this.say(`${old.code} ${old.name} 已在清單，開啟原本的紀錄。`); return; }
-    const d = this.drafts[m] = { ...this.blank(m), code, name: x?.n || '', sector: x?.s || '', price: x?.p ?? null, priceDate: x?.d || null };
-    d.plan.entry = d.price; this.recheck(); this.undo = null; this.msg = null;
-    if (!x) this.say(m === 'US' ? '這檔不在網站的美股 60 檔名單內，請手動填寫與勾選。' : '網站沒有這檔的資料，請手動填寫與勾選。', 'warn'); else $('swMsg').innerHTML = '';
+    this.drafts[m] = this.draftFrom(code); this.undo = null; this.msg = null;
+    if (!x) this.say(m === 'US' ? '這檔不在 S&P 500 或觀察名單內，請手動填寫與勾選。' : '網站沒有這檔的資料，請手動填寫與勾選。', 'warn'); else $('swMsg').innerHTML = '';
     this.renderForm(); this.renderPlan();
   },
   edit(id) { const it = SwingStore.all().items.find(i => i.id === id); if (!it) return; const change = this.market !== it.market; this.market = it.market; this.drafts[it.market] = it; if (change) this.load(it.market).then(() => this.renderAll()); this.renderTop(); this.renderForm(); this.renderPlan(); },
@@ -103,13 +128,14 @@ const Swing = {
     return `<div class="sw-grade g${r.grade}"><b class="num">${r.score}</b><span>／10</span><strong>${r.grade} 級</strong><span>${SC.GRADES[r.grade]}</span></div><div class="small muted">${r.pending ? `${r.pending} 項待確認，最高可到 ${r.max} 分` : '10 項都已確認'}${weak ? '<br><span class="sw-weak">大盤轉弱，先觀察，不開新倉</span>' : ''}</div>`;
   },
   renderForm() {
+    $('swDetail').classList.toggle('hidden', !this.manual && !this.draft().code);
     const d = this.draft(), m = this.market, all = SC.checksOf(m), field = (k, l, w = '') => `<label class="${w}"><span>${l}</span><input type="text" data-f="${k}" maxlength="${k === 'note' ? 500 : 60}" value="${esc(d[k] || '')}"></label>`;
-    $('swForm').innerHTML = `<div class="row spread"><h2>評分表 <span class="muted small">${SC.MARKETS[m].name}${d.id ? '，編輯清單中的紀錄' : ''}</span></h2><div class="row"><button data-act="new">清空</button>${d.code ? '<button data-act="refresh">重新帶入最新資料</button>' : ''}</div></div>
+    $('swForm').innerHTML = `<div class="row spread"><h2>評分表 <span class="muted small">${SC.MARKETS[m].name}${d.id ? '，編輯清單中的紀錄' : ''}</span></h2><div class="row"><button data-act="new">關閉</button>${d.code ? '<button data-act="refresh">重新帶入最新資料</button>' : ''}</div></div>
       <input type="search" id="swFind" placeholder="${this.data[m] ? '輸入代號或名稱，帶入資料' : '股票資料載入中…'}" ${this.data[m] ? '' : 'disabled'} aria-label="搜尋股票" autocomplete="off"><div class="sw-found" id="swFound"></div>
       ${d.code ? `<div class="sw-fields"><label><span>代號</span><b class="num">${esc(d.code)}</b></label>${field('name', '名稱')}${field('sector', '族群')}<label><span>現價（${SC.MARKETS[m].currency}${d.priceDate ? `，${esc(d.priceDate)} 收盤` : ''}）</span><input type="number" min="0" step="any" inputmode="decimal" data-f="price" value="${esc(d.price ?? '')}"></label>${field('note', '簡短備註', 'wide')}</div>
       <div class="sw-score" id="swScore">${this.scoreHtml()}</div>
       <h3>通用檢核（6 分）</h3>${all.slice(0, 6).map(c => this.checkRow(c)).join('')}
-      <h3>${SC.MARKETS[m].name}專屬檢核（4 分）</h3>${all.slice(6).map(c => this.checkRow(c)).join('')}` : '<p class="muted small">先搜尋一檔股票。有資料的項目會自動判斷，其餘由你勾選。</p>'}`;
+      <h3>${SC.MARKETS[m].name}專屬檢核（4 分）</h3>${all.slice(6).map(c => this.checkRow(c)).join('')}` : '<p class="muted small">先搜尋一檔股票。有資料的項目會自動判斷。</p>'}`;
     liveInput($('swFind'), q => this.renderFind(q));
   },
   patchChecks() { for (const c of SC.checksOf(this.market)) { const el = $('swc-' + c.id); if (el && !el.contains(document.activeElement)) el.outerHTML = this.checkRow(c); } if ($('swScore')) $('swScore').innerHTML = this.scoreHtml(); },
@@ -138,7 +164,7 @@ const Swing = {
     if (!it) return this.say('代號格式不正確。', 'warn');
     const i = a.items.findIndex(x => x.id === it.id); if (i >= 0) a.items[i] = it; else a.items.unshift(it);
     if (!SwingStore.save({ items: a.items })) return;
-    this.drafts[d.market] = it; this.undo = null; this.renderForm(); this.renderPlan(); this.renderList(); this.say(`${it.code} ${it.name} 已存入清單：${it.score} 分，${it.grade} 級。`);
+    this.drafts[d.market] = it; this.undo = null; this.renderPicks(); this.renderForm(); this.renderPlan(); this.renderList(); this.say(`${it.code} ${it.name} 已存入清單：${it.score} 分，${it.grade} 級。`);
   },
 
   /* ----- 4. 觀察清單 ----- */
@@ -147,10 +173,10 @@ const Swing = {
     if (!$('swList')) return;
     const all = SwingStore.all().items, rows = this.rows(), f = this.filter; for (const id of this.picked) if (!all.some(i => i.id === id)) this.picked.delete(id);
     const sel = (k, l, o) => `<label class="small">${l} <select data-filter="${k}">${o.map(([v, t]) => `<option value="${v}" ${f[k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
-    $('swList').innerHTML = `<div class="row spread"><h2>觀察清單 <span class="muted small">${rows.length}／${all.length} 檔</span></h2><div class="row"><button data-act="export">匯出 JSON</button><label class="small"><input type="checkbox" id="swWithFunds"> 含資金設定</label><button data-act="import">匯入 JSON</button><input type="file" id="swFile" accept=".json,application/json" class="hidden"></div></div>
+    $('swList').innerHTML = `<div class="row spread"><h2>觀察清單 <span class="muted small">${rows.length}／${all.length} 檔</span></h2><div class="row"><button data-act="manual">🔍 自己查一檔</button><button data-act="export">匯出 JSON</button><label class="small"><input type="checkbox" id="swWithFunds"> 含資金設定</label><button data-act="import">匯入 JSON</button><input type="file" id="swFile" accept=".json,application/json" class="hidden"></div></div>
       ${this.pending ? `<div class="explain">檔案有 ${this.pending.items.length} 檔${this.pending.skipped ? `，另有 ${this.pending.skipped} 筆格式不符會略過` : ''}${this.pending.funds ? '，含資金設定' : ''}。<div class="row" style="margin-top:6px"><button data-act="merge">合併到目前清單</button><button data-act="replace">取代目前清單</button><button data-act="cancelImport">取消</button></div></div>` : ''}
       <div class="row" style="margin:10px 0">${sel('market', '市場', [['all', '全部'], ['TW', '台股'], ['JP', '日股'], ['US', '美股']])}${sel('grade', '評級', [['all', '全部'], ['A', 'A 級'], ['B', 'B 級'], ['C', 'C 級']])}${sel('status', '狀態', [['open', '未結案'], ['all', '全部'], ...Object.entries(SC.STATUS)])}<button data-act="ai" ${this.picked.size ? '' : 'disabled'}>🤖 AI 健檢（已選 ${this.picked.size}／5）</button></div>
-      ${rows.length ? `<div class="scroll"><table><thead><tr><th class="l">選</th><th class="l">股票</th><th class="l">市場</th><th>評分</th><th class="l">狀態</th><th>最新收盤</th><th>進場</th><th>停損</th><th>目標</th><th>R:R</th><th class="l">備註</th><th class="l">更新</th><th></th></tr></thead><tbody>${rows.map(i => this.row(i)).join('')}</tbody></table></div>` : `<p class="muted small">${all.length ? '沒有符合篩選的標的。' : '清單是空的。評分後按「存入觀察清單」就會出現在這裡。'}</p>`}`;
+      ${rows.length ? `<div class="scroll"><table><thead><tr><th class="l">選</th><th class="l">股票</th><th class="l">市場</th><th>評分</th><th class="l">狀態</th><th>最新收盤</th><th>進場</th><th>停損</th><th>目標</th><th>R:R</th><th class="l">備註</th><th class="l">更新</th><th></th></tr></thead><tbody>${rows.map(i => this.row(i)).join('')}</tbody></table></div>` : `<p class="muted small">${all.length ? '沒有符合篩選的標的。' : '清單是空的。在今晚候選按「寫劇本」，再存入清單就會出現在這裡。'}</p>`}`;
   },
   row(i) {
     const x = this.data[i.market]?.stocks?.[i.code], r = SC.position(i.market, i.plan), hit = x && i.plan.stop && i.status !== 'closed' && x.p <= i.plan.stop, pend = SC.score(i.market, i.checks).pending;
@@ -158,7 +184,10 @@ const Swing = {
       <td class="l"><select data-status="${esc(i.id)}" aria-label="${esc(i.code)} 狀態">${Object.entries(SC.STATUS).map(([k, l]) => `<option value="${k}" ${i.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td><td class="num">${fmt(x?.p ?? i.price)}${hit ? ' <span class="badge err">跌破停損</span>' : ''}</td><td class="num">${fmt(i.plan.entry)}</td><td class="num">${fmt(i.plan.stop)}</td><td class="num">${fmt(i.plan.target)}</td><td class="num ${r.lowRr ? 'sw-red' : ''}">${fmt(r.rr, 2)}</td><td class="l sw-note">${esc(i.note)}</td><td class="l num small">${esc(new Date(i.updatedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }))}</td><td><button data-edit="${esc(i.id)}">編輯</button> <button data-del="${esc(i.id)}">刪除</button></td></tr>`;
   },
   ai() {
-    const by = new Map(SwingStore.all().items.map(i => [i.id, i])), items = [...this.picked].map(id => by.get(id)).filter(Boolean); if (!items.length) return;
+    const by = new Map(SwingStore.all().items.map(i => [i.id, i])), items = [...this.picked].map(id => by.get(id)).filter(Boolean); this.showPrompt(items);
+  },
+  showPrompt(items) {
+    if (!items.length) return;
     const keep = this.market, trends = {}; for (const m of new Set(items.map(i => i.market))) { this.market = m; trends[m] = this.mood().trend; } this.market = keep;
     const text = SC.buildPrompt(items, { date: this.today(), trends }), el = $('swAi');
     el.classList.remove('hidden');
@@ -185,8 +214,11 @@ const Swing = {
     const T = SwingStore;
     if (a === 'timer') { const t = this.timer(); T.write(T.timerKey, t.running ? { endsAt: null, leftMs: t.left } : { endsAt: Date.now() + t.left, leftMs: t.left }); this.tick(); }
     else if (a === 'timerReset') { T.write(T.timerKey, { endsAt: null, leftMs: 6e5 }); this.tick(); }
-    else if (a === 'moodAuto') { this.saveMood({ by: 'auto', trend: this.mood().auto }); this.renderTop(); this.patchChecks(); }
-    else if (a === 'new') { delete this.drafts[this.market]; this.renderForm(); this.renderPlan(); }
+    else if (a === 'moodAuto') { this.saveMood({ by: 'auto', trend: this.mood().auto }); this.renderTop(); this.renderPicks(); this.patchChecks(); }
+    else if (a === 'more') { this.more = true; this.renderPicks(); }
+    else if (a === 'aiTop') this.showPrompt(this.picks().rows.slice(0, 5).map(r => this.draftFrom(r.code)));
+    else if (a === 'manual') { delete this.drafts[this.market]; this.manual = true; this.renderForm(); this.renderPlan(); $('swForm').scrollIntoView({ block: 'start' }); $('swFind').focus({ preventScroll: true }); }
+    else if (a === 'new') { this.manual = false; delete this.drafts[this.market]; this.renderForm(); this.renderPlan(); }
     else if (a === 'refresh') { const d = this.draft(), x = this.data[d.market]?.stocks?.[d.code]; if (x) { d.price = x.p; d.priceDate = x.d; } this.recheck(); this.renderForm(); this.undo = null; this.say(x ? '已帶入最新資料，你自己改過的項目不變。' : '網站沒有這檔的資料。', x ? 'ok' : 'warn'); }
     else if (a === 'save') this.save();
     else if (a === 'export') this.exportJson();
@@ -201,11 +233,12 @@ const Swing = {
   bind() {
     const root = $('swRoot'), num = v => (v === '' || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v));
     root.addEventListener('click', e => {
-      const b = e.target.closest('button,a[data-edit]'); if (!b) return; const s = b.dataset;
+      const b = e.target.closest('button,a[data-edit],a[data-info]'); if (!b) return; const s = b.dataset;
       if (s.act) this.act(s.act);
       else if (s.market) { this.market = s.market; this.undo = null; this.msg = null; $('swMsg').innerHTML = ''; this.renderAll(); this.load(s.market).then(() => { if (this.market === s.market) this.renderAll(); }); }
-      else if (s.trend) { this.saveMood({ by: 'user', trend: s.trend }); this.renderTop(); this.patchChecks(); }
-      else if (s.pick) this.pick(s.pick);
+      else if (s.trend) { this.saveMood({ by: 'user', trend: s.trend }); this.renderTop(); this.renderPicks(); this.patchChecks(); }
+      else if (s.info) { e.preventDefault(); this.info(s.info); }
+      else if (s.pick) { this.pick(s.pick); $('swForm').scrollIntoView({ block: 'start' }); }
       else if (s.check) { const d = this.draft(); d.checks[s.check] = { ...d.checks[s.check], value: s.v === 'null' ? null : s.v === 'true', by: 'user' }; $('swc-' + s.check).outerHTML = this.checkRow(SC.checksOf(this.market).find(c => c.id === s.check)); $('swScore').innerHTML = this.scoreHtml(); $('swc-' + s.check).querySelector(`[data-v="${s.v}"]`).focus(); }
       else if (s.edit) { e.preventDefault(); this.edit(s.edit); $('swForm').scrollIntoView({ block: 'start' }); }
       else if (s.del) { const items = SwingStore.all().items, it = items.find(i => i.id === s.del); if (!it || !SwingStore.save({ items: items.filter(i => i.id !== s.del) })) return; this.undo = items; for (const m in this.drafts) if (this.drafts[m].id === s.del) delete this.drafts[m]; this.renderForm(); this.renderPlan(); this.renderList(); this.say(`已刪除 ${it.code} ${it.name}。`); $('swMsg').scrollIntoView({ block: 'nearest' }); }
