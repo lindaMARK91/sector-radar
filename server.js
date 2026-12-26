@@ -13,6 +13,7 @@ const margin = require('./sources/margin');
 const fund = require('./sources/fundamentals');
 const rotation = require('./sources/rotation');
 const growth = require('./sources/growth');
+const swing = require('./sources/swing');
 const feed = require('./sources/feed');
 const { insight } = require('./sources/insight');
 
@@ -76,6 +77,7 @@ async function handle(req, res) {
       if (p === '/api/podcasts/search') return send(res, 200, podcasts.search(q.q || '', { show: q.show || 'all', scope: q.scope || 'all' }));
       if (p.startsWith('/api/podcasts/episode/')) { const e = podcasts.get(decodeURIComponent(p.split('/').pop())); return e ? send(res, 200, e) : send(res, 404, { error: '找不到單集' }); }
       if (p === '/api/growth') return send(res, 200, growth.snapshot());
+      if (p === '/api/swing') return send(res, 200, swing.snapshot(q.m || 'TW'));
       if (p === '/api/rotation') return send(res, 200, rotation.snapshot());
       if (p === '/api/stocks') return send(res, 200, (store.get('tw/universe')?.stocks || []).map(s => [s.code, s.name, s.industry, s.market]));
       if (p === '/api/feed') return send(res, 200, feed.build({ fundamentals: { revStats: fund.revenueStats(), tdcc: fund.tdccStats() }, rotation: rotation.snapshot() }));

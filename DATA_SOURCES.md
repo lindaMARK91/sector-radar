@@ -74,3 +74,13 @@
 | 變更交易、分盤、管理股票 | 證交所 OpenAPI `exchangeReport/TWT85U`、櫃買 `tpex_cmode` | 淘汰條件 | 四份有一份失敗時沿用上次名單並在頁面標示 |
 | 過去各季損益（全市場） | 公開資訊觀測站 `mopsov.twse.com.tw/mops/web/ajax_t163sb04` | `seed/tw-fin.json` 與回測 | 常回 307 暫時封鎖，只在本機慢速下載，不進排程 |
 | 回測股價 | Yahoo Finance 日線（還原股利） | 回測 | 不含已下市公司 |
+
+## 波段選股（2026-12-26 新增）
+
+| 資料 | 來源 | 用途 | 備註 |
+|---|---|---|---|
+| 日經 225、1306 ETF、美元兌日圓日線 | Yahoo Finance | 日股大盤狀態、相對強度、匯率 | Yahoo 沒有 TOPIX 日線，用追蹤 TOPIX 的 1306 ETF 代表 |
+| S&P 500、QQQ、費城半導體日線 | Yahoo Finance | 美股大盤狀態、相對強度 | |
+| XLE、XRT、IGV、XLV、CIBR、XBI 日線 | Yahoo Finance | 美股六族群的板塊 ETF | 對應表在 `sources/swing.js` |
+
+沒有接入、需使用者自行確認：投信持股比率、當沖率、隔日沖分點、日股決算與信用倍率、美股財報預期與財報日。

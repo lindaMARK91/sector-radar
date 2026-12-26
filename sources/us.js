@@ -41,7 +41,7 @@ async function updateLive({ concurrency = 4 } = {}) {
 }
 
 async function updateDaily({ concurrency = 4 } = {}) {
-  const res = await mapLimit(WATCHLIST, concurrency, async w => ({ w, c: await yahoo.chart(w.code, { range: '3mo', interval: '1d' }) }));
+  const res = await mapLimit(WATCHLIST, concurrency, async w => ({ w, c: await yahoo.chart(w.code, { range: '6mo', interval: '1d' }) }));
   const avgVolume = {}, history = {};
   for (const r of res) { if (!r?.c) continue; const bars = r.c.bars; avgVolume[r.w.code] = avg(bars.slice(-21, -1).map(b => b.v)); history[r.w.code] = bars.map(b => [b.t, b.c, b.v, b.h]); }
   const d = { fetchedAt: new Date().toISOString(), avgVolume, history };
