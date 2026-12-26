@@ -8,6 +8,7 @@ import os
 import sys
 import time
 
+from sj_quiet import safe_error, say  # 必須在 shioaji 之前
 import shioaji as sj
 
 KEY = os.environ.get("SHIOAJI_API_KEY", "")
@@ -28,7 +29,7 @@ def contract(api, code):
 
 def test():
     api, accounts = login(True)
-    print(f"模擬登入成功，帳戶數 {len(accounts)}")
+    say(f"模擬登入成功，帳戶數 {len(accounts)}")
     c = contract(api, "2890")
     base = dict(action=sj.Action.Buy, price=28, quantity=1, price_type=sj.StockPriceType.LMT,
                 order_lot=sj.StockOrderLot.Common, order_cond=sj.StockOrderCond.Cash, account=api.stock_account)
@@ -38,21 +39,26 @@ def test():
         order = sj.StockOrder(time_in_force=sj.OrderType.ROD, **base)
     trade = api.place_order(c, order)
     status = getattr(getattr(trade, "status", None), "status", None)
-    print(f"模擬下單已送出（2890 買 1 張 28 元，模擬環境不會成交），狀態：{status}")
+    say(f"模擬下單已送出（2890 買 1 張 28 元，模擬環境不會成交），狀態：{status}")
     time.sleep(2)
     api.logout()
-    print("完成。約 5 分鐘後到「永豐模擬測試」選 check 再跑一次，確認審核是否通過。")
+    say("完成。約 5 分鐘後到「永豐模擬測試」選 check 再跑一次，確認審核是否通過。")
 
 
 def check():
     api, accounts = login(False)
     for a in accounts:
         kind = type(a).__name__
-        print(f"{kind}：{'已通過' if getattr(a, 'signed', False) else '尚未通過'}")
+        say(f"{kind}：{'已通過' if getattr(a, 'signed', False) else '尚未通過'}")
     api.logout()
 
 
 if __name__ == "__main__":
     if not KEY or not SECRET:
-        sys.exit("缺少 SHIOAJI_API_KEY 或 SHIOAJI_SECRET_KEY")
-    (check if (sys.argv[1:] or ["test"])[0] == "check" else test)()
+        say("缺少 SHIOAJI_API_KEY 或 SHIOAJI_SECRET_KEY")
+        sys.exit(1)
+    try:
+        (check if (sys.argv[1:] or ["test"])[0] == "check" else test)()
+    except Exception as e:
+        say(f"執行失敗：{safe_error(e)}")
+        sys.exit(1)

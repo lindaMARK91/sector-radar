@@ -110,8 +110,10 @@ jobs:
         run: |
           cd data
           # 盤中報價每次都變、檔案又大，只放快取不進資料分支，避免分支越長越大
-          git rm -q --cached --ignore-unmatch tw/live.json tw/sj-live.json jp/live.json us/live.json index/us-quotes.json
+          # 永豐即時快照（tw/sj-live.json）只給 Telegram 摘要用，資料分支是公開的，絕不可存入
+          # 一定要先 add 再 rm --cached：順序相反的話，add -A 會把剛移除的檔案加回去
           git add -A
+          git rm -q --cached --ignore-unmatch tw/live.json tw/sj-live.json jp/live.json us/live.json index/us-quotes.json
           if ! git diff --cached --quiet; then
             git commit -q -m "資料更新 $(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M')"
             git push -q origin state
