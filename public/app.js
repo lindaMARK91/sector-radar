@@ -106,6 +106,7 @@ const StaticApi = {
     if (p === '/api/podcasts/search') return this.search(q.q || '', q.show || 'all', q.scope || 'all');
     if (p.startsWith('/api/podcasts/episode/')) return this.get(`episodes/${p.split('/').pop()}.json`, 3600000);
     if (p === '/api/growth') return this.get('growth.json');
+    if (p === '/api/swing') return this.get(`swing-${q.m || 'TW'}.json`);
     if (p === '/api/rotation') return this.get('rotation.json');
     if (p === '/api/feed') return this.get('feed.json');
     if (p === '/api/stocks') return this.get('stocks.json', 3600000);
@@ -157,6 +158,9 @@ function setView(v) {
   $('viewGrowth').classList.toggle('hidden', v !== 'growth');
   $('btnGrowth').classList.toggle('on', v === 'growth');
   if (v === 'growth') Growth.open();
+  $('viewSwing').classList.toggle('hidden', v !== 'swing');
+  $('btnSwing').classList.toggle('on', v === 'swing');
+  if (v === 'swing') Swing.open();
   $('btnStock').classList.toggle('on', v === 'stock');
   if (v === 'stock') StockPage.open();
   $('btnFeed').classList.toggle('on', v === 'feed');
@@ -174,6 +178,7 @@ $('btnPost').onclick = () => setView(state.view === 'post' ? 'monitor' : 'post')
 $('btnFeed').onclick = () => setView(state.view === 'feed' ? 'monitor' : 'feed');
 $('btnRot').onclick = () => setView(state.view === 'rotation' ? 'monitor' : 'rotation');
 $('btnGrowth').onclick = () => setView(state.view === 'growth' ? 'monitor' : 'growth');
+$('btnSwing').onclick = () => setView(state.view === 'swing' ? 'monitor' : 'swing');
 $('btnStock').onclick = () => setView(state.view === 'stock' ? 'monitor' : 'stock');
 function openStockPage(code) { closeDrawer(); StockPage.code = code; setView('stock'); }
 $('marketTabs').onclick = e => {
@@ -378,7 +383,7 @@ async function openStock(market, code) {
     const vol = w => w ? `${fmt(w.shares, 0)} 股<br><span class="tiny muted">量比 ${w.ratio != null ? fmt(w.ratio, 2) + ' 倍' : DASH}（${esc(w.basis)}）</span>` : DASH;
     const tvSym = market === 'TW' ? `TWSE:${code}` : market === 'JP' ? `TSE:${code}` : code;
     dr.innerHTML = `<button class="close" onclick="closeDrawer()">關閉</button>
-      <h2>${esc(s.name)} <span class="muted small">${esc(code)} · ${esc(s.symbol)}</span>${market === 'TW' ? ` <button class="fwatch ${Watch.has(code) ? 'on' : ''}" id="drWatch">${Watch.has(code) ? '★ 已追蹤' : '☆ 加入追蹤'}</button> <button class="fwatch" id="drFull">📊 完整財報</button>` : ''}</h2>
+      <h2>${esc(s.name)} <span class="muted small">${esc(code)} · ${esc(s.symbol)}</span>${market === 'TW' ? ` <button class="fwatch ${Watch.has(code) ? 'on' : ''}" id="drWatch">${Watch.has(code) ? '★ 已追蹤' : '☆ 加入追蹤'}</button> <button class="fwatch" id="drFull">📊 完整財報</button>` : ''} <button class="fwatch" id="drSwing">🎯 加入波段評分</button></h2>
       <div class="quote num" style="font-size:1.5rem;font-weight:700">${fmt(q.price)} <span class="${cls(q.dayChange)}" style="font-size:1rem">${sgn(q.dayChange)}</span></div>
       <div class="tiny muted">來源行情時間 ${tFmt(q.marketTime, MARKETS[market].zone)} · ${esc(s.sources?.intraday?.source || '')} ${esc(s.sources?.intraday?.granularity || '')} · 查詢 ${ago(s.fetchedAt)}</div>
       ${s.staticSite ? `<section><h4>分時圖</h4><div id="tvMini" style="height:220px"></div><div class="tiny muted">TradingView 官方小工具；VWAP 與 5／15 分鐘量能需要即時後端，免費版顯示「—」</div></section>
@@ -395,6 +400,7 @@ async function openStock(market, code) {
       <section><h4>相關公告</h4>${s.announcements?.items?.length ? s.announcements.items.map(a => `<div class="small">${esc(a.date)}｜${esc(a.title)}</div>`).join('') + `<div class="tiny muted">${esc(s.announcements.source)}</div>` : `<div class="muted small">${DASH} ${esc(s.announcements?.note || s.announcements?.error || '近期無公告')}</div>`}</section>
       <section><h4>相關消息</h4>${s.news?.length ? s.news.map(n => `<div class="small"><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="tiny muted">${esc(n.source)} · ${new Date(n.publishedAt).toLocaleString('zh-TW', { hour12: false })}</span></div>`).join('') : `<div class="muted small">${DASH}</div>`}<div class="tiny muted">${esc(s.newsMatch)}</div></section>
       <section><a href="https://www.tradingview.com/symbols/${esc(tvSym.replace(':', '-'))}/" target="_blank" rel="noopener">在 TradingView 開啟</a></section>`;
+    $('drSwing').onclick = () => Swing.addFrom(market, code);
     const df = $('drFull'); if (df) df.onclick = () => openStockPage(code);
     const dw = $('drWatch'); if (dw) dw.onclick = () => { const on = Watch.toggle(code); dw.classList.toggle('on', on); dw.textContent = on ? '★ 已追蹤' : '☆ 加入追蹤'; if (state.view === 'feed') Feed.render(); if (state.view === 'stock') { StockPage.renderWatch(); StockPage.syncWatchBtn(); } };
     if (market === 'TW') api(`/api/fundamentals/stock?code=${encodeURIComponent(code)}`).then(f => { const b = $('fundBox'); if (b) b.innerHTML = fundSection(f); }).catch(() => { const b = $('fundBox'); if (b) b.innerHTML = `<section><h4>估值、法人、月營收與集保</h4><div class="muted small">${DASH}</div></section>`; });
@@ -991,6 +997,6 @@ const Post = {
   const h = location.hash.slice(1);
   if (MARKETS[h]) { state.market = h; [...$('marketTabs').children].forEach(x => x.classList.toggle('on', x.dataset.m === h)); }
   tickClock(); loadMarket(true); loadNews(); setInterval(loadNews, 60000);
-  if (['podcast', 'post', 'rotation', 'feed', 'stock', 'growth'].includes(h)) setView(h);
+  if (['podcast', 'post', 'rotation', 'feed', 'stock', 'growth', 'swing'].includes(h)) setView(h);
   else if (h.startsWith('stock/')) { const [, c, it] = h.split('/'); StockPage.code = decodeURIComponent(c || '') || null; if (it) StockPage.setItem(decodeURIComponent(it)); setView('stock'); }
 })();

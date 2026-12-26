@@ -148,4 +148,4 @@ function snapshot() {
   return { ready: !!x, ...(x || {}), weights: G.WEIGHTS, rules: G.RULES, filters: G.FILTERS, exits: G.EXITS, backtest, status: store.status('tw-growth') };
 }
 
-module.exports = { parseIncomeMops, parseRestricted, updateRestricted, continuous, update, snapshot };
+module.exports = { parseIncomeMops, parseRestricted, updateRestricted, finSeasons, continuous, update, snapshot };

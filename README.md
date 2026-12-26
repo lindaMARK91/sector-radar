@@ -21,6 +21,7 @@
 | Podcast | `sources/podcasts.js` | 單集 JSON 檔、程式化全文搜尋與別名，不呼叫 AI |
 | 盤後 | `sources/margin.js` | 融資餘額（億元）、全市場維持率、TOP 100、CSV 匯入、快照與更新紀錄 |
 | 成長股名單 | `sources/growth.js`、`lib/growth-score.js` | 每晚計分、淘汰與名單進出；計分規則與回測共用同一份 |
+| 波段選股 | `sources/swing.js`、`public/swing-core.js`、`public/swing.js` | 三市場自動檢核資料、評分與倉位計算；個人資料只存瀏覽器 |
 | 前端 | `public/` | 原生 JS／CSS，電腦與手機版 |
 | 工具 | `tools/` | 本機轉錄（TXT／MD／SRT）、摘要圖產生、Podcast 匯入 |
 
@@ -54,6 +55,7 @@ npm test                             # 31 項測試
 - `tw-valuation`：平日 16:30 抓本益比、殖利率、股價淨值比，未公布時 17:30、19:00、21:40 補查；首次會分批回補近兩年每週資料
 - `tw-insider`：台灣 09:20、20:50 抓董監持股與質押（每月）、上市股利分派、上市櫃除權息預告
 - `tw-growth`：平日 19:10 產生成長股名單，21:45、23:15 隨融資與補查資料重算同一天
+- `swing-jp`（日本 16:40）、`swing-us`（美東 17:10）：抓指數、匯率與板塊 ETF 日線，供波段選股判斷大盤與相對強度，失敗時補查兩次
 - `tw-inst`：平日 16:40 抓三大法人買賣超，未公布時 17:30、18:45、20:15、22:00 補查；首次回補近 25 個交易日
 
 | 工作 | 時間 | 未公布／失敗 |
@@ -146,3 +148,13 @@ python tools/transcribe.py EP721.mp3 --show gooaye --episode EP721 --json-segmen
 node tools/backtest/fetch.js <快取目錄> prices <state 分支目錄>   # 股價；另有 mops（財報、月營收）、inst-tse、inst-otc（法人），可中斷續跑
 node tools/backtest/run.js <快取目錄> <state 分支目錄> <結果.json> --publish
 ```
+
+## 波段選股（`#swing`）
+
+台、日、美股單一標的的 10 分制檢核、倉位計算與觀察清單，投資期 3～6 個月。成長股名單負責每晚從全部台股挑候選，這一頁負責使用者自己的最後檢查，兩邊分數不合併。
+
+- 規則、評級、倉位、Prompt 與匯入驗證都在 `public/swing-core.js`；`sources/swing.js` 只輸出公開的市場特徵到 `api/swing-<市場>.json`。
+- 有資料的項目自動判斷並顯示依據，使用者可以改；沒有資料的項目顯示「待確認」，不給分。自動判斷台股 7 項、美股 6 項、日股 4 項。
+- 美股只涵蓋觀察名單 60 檔，其他代號要手動填寫。櫃買指數收盤累積滿 70 天後才會判斷大盤狀態。
+- 個人資料存在瀏覽器 localStorage：`radar.swing.v1`（清單與大盤筆記）、`radar.swing.funds`（資金）、`radar.swing.timer`。不會上傳，換裝置用匯出／匯入 JSON；匯出預設不含資金。
+- AI 健檢只組裝並複製 Prompt，不呼叫 AI；內容不含總資金、股數與持有狀態。

@@ -17,6 +17,7 @@ const valuation = require('../sources/valuation');
 const inst = require('../sources/inst');
 const insider = require('../sources/insider');
 const growth = require('../sources/growth');
+const swing = require('../sources/swing');
 const podcasts = require('../sources/podcasts');
 const { toCsv } = require('../server');
 
@@ -71,8 +72,8 @@ function build() {
   // 靜態模式旗標與相對路徑（GitHub Pages 會放在 /<repo>/ 底下）
   let html = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
   // 加上版本參數，避免瀏覽器沿用舊的 app.js／style.css
-  const ver = require('crypto').createHash('sha1').update(['app.js', 'stock.js', 'growth.js', 'style.css', 'radar-core.js'].map(f => fs.readFileSync(path.join(PUB, f))).join('')).digest('hex').slice(0, 10);
-  html = html.replace('href="/style.css"', `href="style.css?v=${ver}"`).replace('<script src="/stock.js"></script>\n<script src="/growth.js"></script>\n<script src="/app.js"></script>', `<script>window.RADAR_STATIC=true</script><script src="radar-core.js?v=${ver}"></script><script src="stock.js?v=${ver}"></script><script src="growth.js?v=${ver}"></script><script src="app.js?v=${ver}"></script>`);
+  const ver = require('crypto').createHash('sha1').update(['app.js', 'stock.js', 'growth.js', 'swing-core.js', 'swing.js', 'style.css', 'radar-core.js'].map(f => fs.readFileSync(path.join(PUB, f))).join('')).digest('hex').slice(0, 10);
+  html = html.replace('href="/style.css"', `href="style.css?v=${ver}"`).replace('<script src="/stock.js"></script>\n<script src="/growth.js"></script>\n<script src="/swing-core.js"></script>\n<script src="/swing.js"></script>\n<script src="/app.js"></script>', `<script>window.RADAR_STATIC=true</script><script src="radar-core.js?v=${ver}"></script><script src="stock.js?v=${ver}"></script><script src="growth.js?v=${ver}"></script><script src="swing-core.js?v=${ver}"></script><script src="swing.js?v=${ver}"></script><script src="app.js?v=${ver}"></script>`);
   write('index.html', html);
   write('.nojekyll', '');
   const sizes = {};
@@ -95,6 +96,7 @@ function build() {
   const rot = rotation.snapshot();
   write('api/rotation.json', rot);
   write('api/growth.json', growth.snapshot());
+  for (const m of ['TW', 'JP', 'US']) write(`api/swing-${m}.json`, swing.snapshot(m));
   { const u = store.get('tw/universe'); write('api/stocks.json', (u?.stocks || []).map(s => [s.code, s.name, s.industry, s.market])); } // 個股查詢的代號／名稱清單
   write('api/feed.json', feed.build({ fundamentals: { revStats: fund.revenueStats(), tdcc: fund.tdccStats() }, rotation: rot }));
   { // 月營收與集保：總表＋每檔明細
