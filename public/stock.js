@@ -482,9 +482,9 @@ function reportFiles(c) {
   const rows = reportRows(c.d.quarters, c.code, ymd(new Date())); if (!rows.length) return NONE;
   const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`;
   return H3('季報與年報', '公開資訊觀測站的原始 PDF')
-    + tbl(['年度', '已公布', '每季財報', '股東會年報'], rows.map(r => [String(r.y), r.qs.map(q => 'Q' + q).join('、'), link(r.quarterly, '季報檔案'), r.annual ? link(r.annual, '年報檔案') : '<span class="muted">隔年股東會前上傳</span>']))
-    + about('點連結會開啟這家公司當年度的檔案清單，再點「電子檔案」欄的檔名就能看 PDF。季報通常選「IFRSs合併財報」；年報清單裡也有開會通知、議事手冊，請選「股東會年報」。第四季財報就是全年財報。')
-    + '<p class="tiny muted">如果出現「因為安全性考量，您所執行的頁面無法呈現」，是短時間內開太多次被網站暫時擋下，等一兩分鐘再開即可。</p>';
+    + tbl(['年度', '已公布', '每季財報', '股東會年報'], rows.map(r => [String(r.y), r.qs.length > 1 ? `Q${Math.min(...r.qs)}–Q${Math.max(...r.qs)}` : `Q${r.qs[0]}`, link(r.quarterly, '季報檔案'), r.annual ? link(r.annual, '年報檔案') : '<span class="muted">尚未上傳</span>']))
+    + about('點連結會開啟這家公司當年度的檔案清單，再點「電子檔案」欄的檔名就能看 PDF。季報通常選「IFRSs合併財報」；年報清單裡也有開會通知、議事手冊，請選「股東會年報」，通常在隔年股東會前上傳。第四季財報就是全年財報。')
+    + '<p class="tiny muted">如果出現「因為安全性考量，您所執行的頁面無法呈現」，可能是短時間內開太多次被網站暫時擋下，過幾分鐘再試。</p>';
 }
 const PRODUCT_WHY = '這些數字來自年報和財報附註裡的文字表格，沒有免費、可自動讀取的公開資料；財報狗是自己逐家整理的。';
 const per = c => `<div class="tabs sqper">${[['q', '季'], ['y', '年']].map(([v, l]) => `<button data-per="${v}" class="${c.per === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
