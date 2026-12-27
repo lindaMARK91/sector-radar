@@ -95,3 +95,17 @@ test('財報：資產負債表、單季換算、年化 ROE 與負債比', () => 
   assert.equal(q3.currentRatio, 200);
   assert.equal(feed.finLatestAll()['7777'].roe, 12);
 });
+
+test('電子書：季報用當年度、年報用隔年（股東會年度）的清單，未到公布時間不給年報連結', () => {
+  const { reportRows, ITEMS } = require('../public/stock.js');
+  const qs = [{ y: 2025, q: 3, rev: 1 }, { y: 2025, q: 4, rev: 1 }, { y: 2026, q: 1, rev: 1 }, { y: 2026, q: 2 }];
+  const r = reportRows(qs, '8415', '2026-12-27');
+  assert.deepStrictEqual(r.map(x => x.y), [2026, 2025]);
+  assert.deepStrictEqual(r[0].qs, [1]); // 沒有資料的季不列
+  assert.match(r[0].quarterly, /co_id=8415&year=115&mtype=A$/);
+  assert.equal(r[0].annual, null);
+  assert.match(r[1].quarterly, /year=114&mtype=A$/);
+  assert.match(r[1].annual, /year=115&mtype=F$/);
+  assert.equal(reportRows(qs, '8415', '2026-03-31')[1].annual, null);
+  assert.ok(ITEMS.some(x => x.id === 'e-report'));
+});

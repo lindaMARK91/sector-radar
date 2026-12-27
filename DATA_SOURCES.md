@@ -64,7 +64,7 @@
 | `TaiwanStockInstitutionalInvestorsBuySell`、`TaiwanStockMarginPurchaseShortSale`、`TaiwanStockShareholding` | 三大法人、融資融券、外資持股比率（按需讀取） |
 | 本站 `fund/<代號>.json` | 董監持股／質押月歷史、千張大戶週歷史（本站自行累積） |
 
-對照財報狗個股頁 8 大類 57 個子頁，做不到或只能部分做的：電子書（財報狗自製）、法說會（公開資訊觀測站擋外部讀取，只放連結）、營業費用拆解（免費資料只有費用總額）、分點籌碼（需驗證碼或付費）、產品組合／產品成長／銷貨地區／供應商／客戶（年報文字表格，無結構化免費資料）。董監持股與千張大戶的公開資料只有最新一期，歷史由本站開始收集後累積；FinMind 的 `TaiwanStockHoldingSharesPer`、`TaiwanStockMarketValue` 需付費等級。
+對照財報狗個股頁 8 大類 57 個子頁，做不到或只能部分做的：電子書（季報、年報 PDF；公開資訊觀測站 `doc.twse.com.tw` 會擋程式連續讀取，只連到官方的各年度檔案清單，`mtype=A` 為財務報告、`mtype=F` 為股東會資料且年度填股東會那一年）、法說會（公開資訊觀測站擋外部讀取，只放連結）、營業費用拆解（免費資料只有費用總額）、分點籌碼（需驗證碼或付費）、產品組合／產品成長／銷貨地區／供應商／客戶（年報文字表格，無結構化免費資料）。董監持股與千張大戶的公開資料只有最新一期，歷史由本站開始收集後累積；FinMind 的 `TaiwanStockHoldingSharesPer`、`TaiwanStockMarketValue` 需付費等級。
 
 ## 成長股名單（2026-12-26 新增）
 
