@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="880" viewBox="0 0 1320 880" font-family="'Noto Sans TC','Microsoft JhengHei',sans-serif">
+  <rect width="1320" height="880" fill="#f6f8fa"/><rect x="0" y="0" width="1320" height="14" fill="#0f766e"/>
+  <text x="70" y="90" font-size="24" fill="#0f766e" font-weight="700">財報狗 · EP590 · 2026-12-24</text>
+  <text x="70" y="150" font-size="40" font-weight="800" fill="#14243a">GPT-Ada 衝擊 IC 設計、政策盤與資安</text>
+  <g transform="translate(70,210)"><circle cx="18" cy="16" r="18" fill="#0f766e"/><text x="18" y="23" font-size="20" fill="#fff" text-anchor="middle" font-weight="700">1</text>
+      <text x="52" y="24" font-size="26" font-weight="700" fill="#203044">數位 IC 設計被 AI 攻破，時間以月計</text>
+      <text x="52" y="62" font-size="19" fill="#4b5b6e">OpenAI 的 GPT-Ada 示範設計 RISC-V 處理器。Sky 認為寫 RTL</text><text x="52" y="88" font-size="19" fill="#4b5b6e"> 的工作近幾個月就會被攻破，產業會大者恆大；但他也提醒效能只是模擬，要等流片才算數。</text>
+      <text x="1180" y="24" font-size="18" fill="#6b7a8c" text-anchor="end" font-family="monospace">16:33</text></g><g transform="translate(70,336)"><circle cx="18" cy="16" r="18" fill="#0f766e"/><text x="18" y="23" font-size="20" fill="#fff" text-anchor="middle" font-weight="700">2</text>
+      <text x="52" y="24" font-size="26" font-weight="700" fill="#203044">機器人可能比想像中快，但先在特定產業</text>
+      <text x="52" y="62" font-size="19" fill="#4b5b6e">Sky 認為重點是模型能自己改程式、從動作取得回饋。示範花 70 分鐘處理一個歪掉的花瓶</text><text x="52" y="88" font-size="19" fill="#4b5b6e">，他假設一年快十倍，兩年後就很驚人；通用用途仍有難度，正確率也還不夠高。</text>
+      <text x="1180" y="24" font-size="18" fill="#6b7a8c" text-anchor="end" font-family="monospace">28:12</text></g><g transform="translate(70,462)"><circle cx="18" cy="16" r="18" fill="#0f766e"/><text x="18" y="23" font-size="20" fill="#fff" text-anchor="middle" font-weight="700">3</text>
+      <text x="52" y="24" font-size="26" font-weight="700" fill="#203044">MATCH 法案這次是認真的，市場回到政策盤</text>
+      <text x="52" y="62" font-size="19" fill="#4b5b6e">管制擴大到可做多重曝光的 DUV，以及 TCB、TSV 相關設備。Sky 認為對中鷹派路</text><text x="52" y="88" font-size="19" fill="#4b5b6e">線會延續，力道仍待觀察；政策看不懂時，法人沒有必要硬賭。</text>
+      <text x="1180" y="24" font-size="18" fill="#6b7a8c" text-anchor="end" font-family="monospace">03:04</text></g><g transform="translate(70,588)"><circle cx="18" cy="16" r="18" fill="#0f766e"/><text x="18" y="23" font-size="20" fill="#fff" text-anchor="middle" font-weight="700">4</text>
+      <text x="52" y="24" font-size="26" font-weight="700" fill="#203044">衛星會比機器人先放量，直連手機仍要時間</text>
+      <text x="52" y="62" font-size="19" fill="#4b5b6e">Sky 認為衛星已經上天，剩下市場考驗。手機直連則要等大型相位陣列天線、手機射頻元件與各</text><text x="52" y="88" font-size="19" fill="#4b5b6e">國法規到位。</text>
+      <text x="1180" y="24" font-size="18" fill="#6b7a8c" text-anchor="end" font-family="monospace">30:57</text></g><g transform="translate(70,714)"><circle cx="18" cy="16" r="18" fill="#0f766e"/><text x="18" y="23" font-size="20" fill="#fff" text-anchor="middle" font-weight="700">5</text>
+      <text x="52" y="24" font-size="26" font-weight="700" fill="#203044">資安需求擋不住，但先看懂商業模式</text>
+      <text x="52" y="62" font-size="19" fill="#4b5b6e">AI 讓攻擊成本大降，防護需求是長期的。不過目前營收貢獻很小，台灣資安股的系統整合成分高</text><text x="52" y="88" font-size="19" fill="#4b5b6e">，仍需要人力服務；PQC 和眼前的攻擊事件也是兩回事。</text>
+      <text x="1180" y="24" font-size="18" fill="#6b7a8c" text-anchor="end" font-family="monospace">35:22</text></g>
+  <text x="70" y="850" font-size="16" fill="#8a97a6">五分鐘摘要 · 主持人觀點整理 · 不構成投資建議</text></svg>
