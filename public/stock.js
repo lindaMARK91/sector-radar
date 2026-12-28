@@ -465,6 +465,27 @@ const StockData = {
 /* ---------- 分析項目（對照財報狗個股頁的選單） ---------- */
 const GROUPS = [['fs', '財務報表'], ['profit', '獲利能力'], ['safety', '安全性分析'], ['growth', '成長力分析'], ['value', '價值評估'], ['chip', '董監與籌碼'], ['key', '關鍵指標'], ['product', '產品組合']];
 const MOPS_LINK = '<a href="https://mops.twse.com.tw/mops/#/web/t100sb02_1" target="_blank" rel="noopener">到公開資訊觀測站查法說會 ↗</a>';
+// 電子書：公開資訊觀測站的季報、年報檔案。網站擋跨網域與程式讀取，所以只連到官方「該公司該年度」的檔案清單，由使用者自己點開
+const docList = (code, rocYear, mtype) => `https://doc.twse.com.tw/server-java/t57sb01?step=1&colorchg=1&co_id=${encodeURIComponent(code)}&year=${rocYear}&mtype=${mtype}`;
+function reportRows(quarters, code, today) {
+  const ys = new Map();
+  for (const x of quarters) {
+    if (x.rev == null && x.eps == null && x.assets == null) continue;
+    if (!ys.has(x.y)) ys.set(x.y, { y: x.y, qs: [], quarterly: docList(code, x.y - 1911, 'A'), annual: null });
+    ys.get(x.y).qs.push(x.q);
+  }
+  // 年報在隔年股東會前上傳，官方查詢的年度要填股東會那一年
+  for (const r of ys.values()) if (today >= `${r.y + 1}-04-01`) r.annual = docList(code, r.y + 1 - 1911, 'F');
+  return [...ys.values()].sort((a, b) => b.y - a.y);
+}
+function reportFiles(c) {
+  const rows = reportRows(c.d.quarters, c.code, ymd(new Date())); if (!rows.length) return NONE;
+  const link = (url, text) => `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text} ↗</a>`;
+  return H3('季報與年報', '公開資訊觀測站的原始 PDF')
+    + tbl(['年度', '已公布', '每季財報', '股東會年報'], rows.map(r => [String(r.y), r.qs.length > 1 ? `Q${Math.min(...r.qs)}–Q${Math.max(...r.qs)}` : `Q${r.qs[0]}`, link(r.quarterly, '季報檔案'), r.annual ? link(r.annual, '年報檔案') : '<span class="muted">尚未上傳</span>']))
+    + about('點連結會開啟這家公司當年度的檔案清單，再點「電子檔案」欄的檔名就能看 PDF。季報通常選「IFRSs合併財報」；年報清單裡也有開會通知、議事手冊，請選「股東會年報」，通常在隔年股東會前上傳。第四季財報就是全年財報。')
+    + '<p class="tiny muted">如果出現「因為安全性考量，您所執行的頁面無法呈現」，可能是短時間內開太多次被網站暫時擋下，過幾分鐘再試。</p>';
+}
 const PRODUCT_WHY = '這些數字來自年報和財報附註裡的文字表格，沒有免費、可自動讀取的公開資料；財報狗是自己逐家整理的。';
 const per = c => `<div class="tabs sqper">${[['q', '季'], ['y', '年']].map(([v, l]) => `<button data-per="${v}" class="${c.per === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 // 報表（項目為列、期別為欄）
@@ -557,7 +578,7 @@ const ITEMS = [
     return H3('歷年股利', '依股利所屬年度合計') + svgBars({ labels: yLab(ys.slice().reverse()), values: ys.slice().reverse().map(x => x.cash), tips: ys.slice().reverse().map(x => `<b>${x.y} 年度</b><br>現金 ${fmt(x.cash, 2)} 元${x.stock ? `<br>股票 ${fmt(x.stock, 2)} 元` : ''}${x.payout != null ? `<br>發放率 ${P1(x.payout)}` : ''}`), height: 170, yFmt: v => fmt(v, v === 0 ? 0 : 1) })
       + tbl(['股利所屬年度', '現金股利', '股票股利', '合計', '當年 EPS', '現金發放率', '平均殖利率', '除息日'], ys.map(x => [String(x.y) + (x.parts > 1 ? ` <span class="tiny muted">（${x.parts} 次）</span>` : ''), fmt(x.cash, 2), x.stock ? fmt(x.stock, 2) : DASH, fmt(x.cash + x.stock, 2), x.eps != null ? fmt(x.eps, 2) : DASH, P1(x.payout), x.yield != null ? fmt(x.yield, 2) + '%' : DASH, esc(x.exDates.join('、') || DASH)]))
       + about('公司把賺到的錢發給股東的紀錄。', '平均殖利率 = 現金股利 ÷ 發放那一年的平均股價；現金發放率 = 現金股利 ÷ 當年 EPS。'); } },
-  { id: 'e-report', g: 'fs', name: '電子書', r: () => NA('財報狗的「電子書」是他們自己編寫的付費分析報告，沒有公開資料可以取代。') },
+  { id: 'e-report', g: 'fs', name: '電子書', r: c => reportFiles(c) },
   { id: 'earnings-calls', g: 'fs', name: '法說會', r: () => NA('法說會簡報放在公開資訊觀測站，但它不允許其他網站直接讀取（雲端連線會被擋）。可以點下面的連結直接去查。', `<p>${MOPS_LINK}</p>`) },
   // 獲利能力
   { id: 'profit-margin', g: 'profit', name: '利潤比率', r: c => qLines(c, { title: '利潤比率', sub: '單季', series: c.d.isFin ? [{ name: '稅前淨利率', k: 'ptm' }, { name: '稅後淨利率', k: 'nm' }] : [{ name: '毛利率', k: 'gm' }, { name: '營業利益率', k: 'om' }, { name: '稅前淨利率', k: 'ptm' }, { name: '稅後淨利率', k: 'nm' }] })
@@ -848,7 +869,7 @@ const StockPage = {
     const grp = this.group && (it.g === this.group || it.also?.includes(this.group)) ? this.group : it.g;
     const sub = ITEMS.filter(x => x.g === grp || x.also?.includes(grp));
     const n = this.range;
-    const c = { d, range: n, per: this.per, chipErr: this.chipErr, qs: d.quarters.slice(-n * 4), ys: d.years.slice(-Math.max(n, 6)), ms: d.months.slice(-n * 12), ws: d.weeks.slice(-n * 52) };
+    const c = { d, range: n, per: this.per, code: this.code, chipErr: this.chipErr, qs: d.quarters.slice(-n * 4), ys: d.years.slice(-Math.max(n, 6)), ms: d.months.slice(-n * 12), ws: d.weeks.slice(-n * 52) };
     c.river = kind => { d.rc = d.rc || {}; if (!d.rc[n]) d.rc[n] = StockData.rivers(c.ws); return d.rc[n][kind]; }; // 倍數線依所選期間（近 3／5／10 年）重算
     if (it.chips && !d.chips && !this.chipErr) this.loadChips(this.code);
     const ranged = it.g !== 'product' && !NORANGE.has(it.id);
@@ -861,6 +882,6 @@ const StockPage = {
   },
 };
 // 測試用：讓 Node 可以直接載入資料整理邏輯
-if (typeof module !== 'undefined' && module.exports) module.exports = { StockData, ITEMS, GROUPS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { StockData, ITEMS, GROUPS, reportRows };
 if (typeof window !== 'undefined') window.StockPage = StockPage;
 })();
